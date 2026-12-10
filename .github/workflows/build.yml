@@ -1,4 +1,4 @@
-name: Build BiharFM Heavy Widget APK
+name: Build BiharFM Listener + Admin Widget APK
 
 on:
   push:
@@ -22,11 +22,10 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: "16.0"
           accept-android-sdk-licenses: true
           packages: "platforms;android-34 build-tools;34.0.0 platform-tools"
 
-      - name: Scaffold Gradle Wrapper & Project Files
+      - name: Scaffold Gradle Project & Wrapper
         run: |
           mkdir -p gradle/wrapper app/src/main/java/com/biharfm/live app/src/main/res/layout app/src/main/res/xml
 
@@ -60,6 +59,10 @@ jobs:
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           EOF
+
+          curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.2.2/gradlew -o gradlew
+          curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.2.2/gradle/wrapper/gradle-wrapper.jar -o gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
 
           cat << 'EOF' > app/build.gradle
           plugins {
@@ -117,12 +120,13 @@ jobs:
 
               <application
                   android:allowBackup="true"
-                  android:label="BiharFM Widget"
+                  android:label="BiharFM Live"
                   android:theme="@style/Theme.AppCompat.NoActionBar"
                   android:usesCleartextTraffic="true">
 
                   <activity
                       android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
                       android:exported="true"
                       android:launchMode="singleTop">
                       <intent-filter>
@@ -142,9 +146,9 @@ jobs:
                       android:exported="true">
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                          <action android:name="com.biharfm.live.ACTION_TOGGLE" />
+                          <action android:name="com.biharfm.live.ACTION_LISTENER_TOGGLE" />
                           <action android:name="com.biharfm.live.ACTION_RECONNECT" />
-                          <action android:name="com.biharfm.live.ACTION_OPEN_PANEL" />
+                          <action android:name="com.biharfm.live.ACTION_ADMIN_PASS" />
                           <action android:name="com.biharfm.live.ACTION_SYNC" />
                       </intent-filter>
                       <meta-data
@@ -186,19 +190,19 @@ jobs:
                       android:layout_width="0dp"
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
-                      android:text="BiharFM • Live Engine"
+                      android:text="BiharFM • Listener Ready"
                       android:textColor="#FF2B2B"
                       android:textSize="13sp"
                       android:textStyle="bold" />
 
                   <Button
-                      android:id="@+id/btnPanel"
+                      android:id="@+id/btnAdmin"
                       android:layout_width="wrap_content"
                       android:layout_height="34dp"
                       android:backgroundTint="#252536"
-                      android:text="Panel"
+                      android:text="Admin (vk007)"
                       android:textColor="#FFFFFF"
-                      android:textSize="12sp" />
+                      android:textSize="11sp" />
               </LinearLayout>
 
               <TextView
@@ -208,7 +212,7 @@ jobs:
                   android:layout_marginTop="4dp"
                   android:ellipsize="end"
                   android:maxLines="1"
-                  android:text="wss://fmconnector.onrender.com • Ready"
+                  android:text="wss://fmconnector.onrender.com • Listener Stream"
                   android:textColor="#FFFFFF"
                   android:textSize="13sp" />
 
@@ -230,18 +234,18 @@ jobs:
                       android:textSize="12sp" />
 
                   <Button
-                      android:id="@+id/btnToggle"
+                      android:id="@+id/btnListener"
                       android:layout_width="wrap_content"
                       android:layout_height="36dp"
                       android:backgroundTint="#FF2B2B"
-                      android:text="Play / Live"
+                      android:text="Listen Live"
                       android:textColor="#FFFFFF"
                       android:textSize="12sp" />
               </LinearLayout>
           </LinearLayout>
           EOF
 
-      - name: Write Heavy Java Classes (Widget, Foreground Service, Panel Auth)
+      - name: Write Heavy Java Classes (Widget, Foreground Service, Listener + Admin WebRTC)
         run: |
           cat << 'EOF' > app/src/main/java/com/biharfm/live/BiharFmWidgetProvider.java
           package com.biharfm.live;
@@ -257,18 +261,19 @@ jobs:
 
           public class BiharFmWidgetProvider extends AppWidgetProvider {
 
-              public static final String PREFS = "biharfm_prefs";
-              public static final String ACTION_TOGGLE = "com.biharfm.live.ACTION_TOGGLE";
+              public static final String PREFS = "biharfm_widget_state";
+              public static final String ACTION_LISTENER_TOGGLE = "com.biharfm.live.ACTION_LISTENER_TOGGLE";
               public static final String ACTION_RECONNECT = "com.biharfm.live.ACTION_RECONNECT";
-              public static final String ACTION_OPEN_PANEL = "com.biharfm.live.ACTION_OPEN_PANEL";
+              public static final String ACTION_ADMIN_PASS = "com.biharfm.live.ACTION_ADMIN_PASS";
               public static final String ACTION_SYNC = "com.biharfm.live.ACTION_SYNC";
 
-              public static void pushState(Context ctx, String status, String track, boolean active) {
+              public static void pushState(Context ctx, String status, String track, boolean listening, boolean adminUnlocked) {
                   SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                   sp.edit()
                           .putString("status", status)
                           .putString("track", track)
-                          .putBoolean("active", active)
+                          .putBoolean("listening", listening)
+                          .putBoolean("admin", adminUnlocked)
                           .apply();
 
                   AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
@@ -290,52 +295,54 @@ jobs:
                   if (intent == null || intent.getAction() == null) return;
                   String act = intent.getAction();
 
-                  if (ACTION_TOGGLE.equals(act) || ACTION_RECONNECT.equals(act) || ACTION_SYNC.equals(act)) {
+                  if (ACTION_LISTENER_TOGGLE.equals(act) || ACTION_RECONNECT.equals(act) || ACTION_SYNC.equals(act)) {
                       RadioForegroundService.startWithAction(context, act);
                       AppWidgetManager mgr = AppWidgetManager.getInstance(context);
                       int[] ids = mgr.getAppWidgetIds(new ComponentName(context, BiharFmWidgetProvider.class));
                       if (ids != null && ids.length > 0) {
                           render(context, mgr, ids);
                       }
-                  } else if (ACTION_OPEN_PANEL.equals(act)) {
-                      Intent i = new Intent(context, MainActivity.class);
-                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                      i.putExtra("ask_panel_password", true);
-                      context.startActivity(i);
+                  } else if (ACTION_ADMIN_PASS.equals(act)) {
+                      Intent openAdmin = new Intent(context, MainActivity.class);
+                      openAdmin.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                      openAdmin.putExtra("require_admin_password", true);
+                      context.startActivity(openAdmin);
                   }
               }
 
               private static void render(Context ctx, AppWidgetManager mgr, int[] ids) {
                   SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                  String status = sp.getString("status", "BiharFM • Live Engine");
-                  String track = sp.getString("track", "wss://fmconnector.onrender.com • Ready");
-                  boolean active = sp.getBoolean("active", true);
+                  String status = sp.getString("status", "BiharFM • Listener Ready");
+                  String track = sp.getString("track", "wss://fmconnector.onrender.com • Listener Stream");
+                  boolean listening = sp.getBoolean("listening", true);
+                  boolean admin = sp.getBoolean("admin", false);
 
                   for (int id : ids) {
                       RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_bihar_fm);
                       rv.setTextViewText(R.id.tvStatus, status);
                       rv.setTextViewText(R.id.tvTrack, track);
-                      rv.setTextViewText(R.id.btnToggle, active ? "Live / Active" : "Paused");
+                      rv.setTextViewText(R.id.btnListener, listening ? "Listening Live" : "Listen Live");
+                      rv.setTextViewText(R.id.btnAdmin, admin ? "Admin Panel" : "Admin (vk007)");
 
-                      PendingIntent piToggle = PendingIntent.getBroadcast(
-                              ctx, 11,
-                              new Intent(ctx, BiharFmWidgetProvider.class).setAction(ACTION_TOGGLE),
+                      PendingIntent piListener = PendingIntent.getBroadcast(
+                              ctx, 21,
+                              new Intent(ctx, BiharFmWidgetProvider.class).setAction(ACTION_LISTENER_TOGGLE),
                               PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                       );
                       PendingIntent piReconnect = PendingIntent.getBroadcast(
-                              ctx, 12,
+                              ctx, 22,
                               new Intent(ctx, BiharFmWidgetProvider.class).setAction(ACTION_RECONNECT),
                               PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                       );
-                      PendingIntent piPanel = PendingIntent.getBroadcast(
-                              ctx, 13,
-                              new Intent(ctx, BiharFmWidgetProvider.class).setAction(ACTION_OPEN_PANEL),
+                      PendingIntent piAdmin = PendingIntent.getBroadcast(
+                              ctx, 23,
+                              new Intent(ctx, BiharFmWidgetProvider.class).setAction(ACTION_ADMIN_PASS),
                               PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                       );
 
-                      rv.setOnClickPendingIntent(R.id.btnToggle, piToggle);
+                      rv.setOnClickPendingIntent(R.id.btnListener, piListener);
                       rv.setOnClickPendingIntent(R.id.btnReconnect, piReconnect);
-                      rv.setOnClickPendingIntent(R.id.btnPanel, piPanel);
+                      rv.setOnClickPendingIntent(R.id.btnAdmin, piAdmin);
 
                       mgr.updateAppWidget(id, rv);
                   }
@@ -379,10 +386,11 @@ jobs:
 
           public class RadioForegroundService extends Service {
 
-              public static final String CHANNEL_ID = "biharfm_heavy_channel";
-              public static final int NOTIF_ID = 9001;
+              public static final String CHANNEL_ID = "biharfm_stream_channel";
+              public static final int NOTIF_ID = 8080;
               public static final String EXTRA_ACTION = "extra_action";
-              public static final String EXTRA_LIVE_MODE = "extra_live_mode";
+              public static final String EXTRA_ADMIN = "extra_admin";
+              public static final String BROADCAST_CMD = "com.biharfm.live.ENGINE_CMD";
 
               private static final String HOST = "fmconnector.onrender.com";
               private static final int PORT = 443;
@@ -394,19 +402,18 @@ jobs:
               private final ExecutorService worker = Executors.newCachedThreadPool();
               private final Handler handler = new Handler(Looper.getMainLooper());
 
-              private volatile boolean streamActive = true;
-              private volatile boolean broadCastMode = false;
-              private volatile boolean socketConnected = false;
-              private long reconnectDelayMs = 1000L;
-              private int pulseCount = 0;
+              private volatile boolean listeningActive = true;
+              private volatile boolean adminMode = false;
+              private volatile boolean socketReady = false;
+              private int heartbeat = 0;
 
-              private final Runnable heavyWatchdog = new Runnable() {
+              private final Runnable watchdogLoop = new Runnable() {
                   @Override
                   public void run() {
-                      pulseCount++;
-                      if (streamActive) {
-                          ensureSocketHandshake();
-                          probeEndpoint();
+                      heartbeat++;
+                      if (listeningActive || adminMode) {
+                          checkWebSocketHandshake();
+                          probeServer();
                       }
                       handler.postDelayed(this, 1500L);
                   }
@@ -422,10 +429,10 @@ jobs:
                   }
               }
 
-              public static void setBroadcastMode(Context ctx, boolean live) {
+              public static void setAdminMode(Context ctx, boolean enabled) {
                   Intent i = new Intent(ctx, RadioForegroundService.class);
-                  i.putExtra(EXTRA_ACTION, "SET_LIVE_MODE");
-                  i.putExtra(EXTRA_LIVE_MODE, live);
+                  i.putExtra(EXTRA_ACTION, "SET_ADMIN");
+                  i.putExtra(EXTRA_ADMIN, enabled);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                       ctx.startForegroundService(i);
                   } else {
@@ -436,68 +443,77 @@ jobs:
               @Override
               public void onCreate() {
                   super.onCreate();
-                  createNotificationChannel();
-                  acquireHeavyWakeLock();
-                  registerNetworkListener();
-                  startForeground(NOTIF_ID, buildNotif("BiharFM • Connected (" + HOST + ")", "Pulse #" + pulseCount + " • Active"));
-                  BiharFmWidgetProvider.pushState(this, "BiharFM • Live Engine", HOST + " • Online", streamActive);
-                  handler.post(heavyWatchdog);
+                  createChannel();
+                  acquireWakeLock();
+                  registerNetworkWatch();
+                  startForeground(NOTIF_ID, buildNotif("BiharFM • Listener Active", HOST));
+                  BiharFmWidgetProvider.pushState(this, "BiharFM • Listener Live", HOST + " • Connected", listeningActive, adminMode);
+                  handler.post(watchdogLoop);
               }
 
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
                   String act = intent != null ? intent.getStringExtra(EXTRA_ACTION) : null;
 
-                  if (BiharFmWidgetProvider.ACTION_TOGGLE.equals(act)) {
-                      streamActive = !streamActive;
-                      if (streamActive) {
-                          reconnectDelayMs = 1000L;
-                          ensureSocketHandshake();
-                          BiharFmWidgetProvider.pushState(this, "BiharFM • Live", HOST + " • Streaming", true);
-                          updateNotif("BiharFM • Live", "Stream & Watchdog Active");
-                      } else {
-                          BiharFmWidgetProvider.pushState(this, "BiharFM • Paused", HOST + " • Standby", false);
-                          updateNotif("BiharFM • Paused", "Tap Live in Widget to resume");
-                      }
-                  } else if (BiharFmWidgetProvider.ACTION_RECONNECT.equals(act)) {
-                      streamActive = true;
-                      socketConnected = false;
-                      reconnectDelayMs = 1000L;
-                      BiharFmWidgetProvider.pushState(this, "BiharFM • Reconnecting", "Forcing socket & HTTP sync...", true);
-                      ensureSocketHandshake();
-                      probeEndpoint();
-                  } else if ("SET_LIVE_MODE".equals(act)) {
-                      broadCastMode = intent != null && intent.getBooleanExtra(EXTRA_LIVE_MODE, false);
-                      streamActive = true;
+                  if (BiharFmWidgetProvider.ACTION_LISTENER_TOGGLE.equals(act)) {
+                      listeningActive = !listeningActive;
                       BiharFmWidgetProvider.pushState(
                               this,
-                              broadCastMode ? "BiharFM • BROADCAST LIVE" : "BiharFM • Listener Live",
-                              HOST + (broadCastMode ? " • Broadcaster" : " • Listener"),
-                              true
+                              listeningActive ? "BiharFM • Listener Live" : "BiharFM • Listener Paused",
+                              HOST + (listeningActive ? " • Receiving Stream" : " • Stand By"),
+                              listeningActive,
+                              adminMode
                       );
-                      updateNotif(broadCastMode ? "BiharFM • BROADCAST LIVE" : "BiharFM • Listener Live", "Heavy engine running");
+                      updateNotif(listeningActive ? "BiharFM • Listener Live" : "BiharFM • Listener Paused", HOST);
+                      broadcastCmd(listeningActive ? "LISTENER_PLAY" : "LISTENER_PAUSE");
+                  } else if (BiharFmWidgetProvider.ACTION_RECONNECT.equals(act)) {
+                      socketReady = false;
+                      listeningActive = true;
+                      BiharFmWidgetProvider.pushState(this, "BiharFM • Reconnecting...", HOST + " • Syncing", true, adminMode);
+                      checkWebSocketHandshake();
+                      probeServer();
+                      broadcastCmd("RECONNECT");
+                  } else if ("SET_ADMIN".equals(act)) {
+                      adminMode = intent != null && intent.getBooleanExtra(EXTRA_ADMIN, false);
+                      BiharFmWidgetProvider.pushState(
+                              this,
+                              adminMode ? "BiharFM • ADMIN UNLOCKED" : "BiharFM • Listener Live",
+                              HOST + (adminMode ? " • Broadcaster Ready" : " • Listener Stream"),
+                              listeningActive,
+                              adminMode
+                      );
+                      updateNotif(adminMode ? "BiharFM • ADMIN PANEL ACTIVE" : "BiharFM • Listener Live", HOST);
+                      broadcastCmd(adminMode ? "OPEN_ADMIN" : "OPEN_LISTENER");
                   } else {
                       BiharFmWidgetProvider.pushState(
                               this,
-                              streamActive ? (broadCastMode ? "BiharFM • BROADCAST LIVE" : "BiharFM • Live") : "BiharFM • Paused",
-                              HOST + " • Pulse #" + pulseCount,
-                              streamActive
+                              adminMode ? "BiharFM • ADMIN UNLOCKED" : (listeningActive ? "BiharFM • Listener Live" : "BiharFM • Paused"),
+                              HOST + " • Link #" + heartbeat,
+                              listeningActive,
+                              adminMode
                       );
                   }
 
                   return START_STICKY;
               }
 
-              private void ensureSocketHandshake() {
-                  if (socketConnected) return;
+              private void broadcastCmd(String cmd) {
+                  Intent b = new Intent(BROADCAST_CMD);
+                  b.setPackage(getPackageName());
+                  b.putExtra("cmd", cmd);
+                  sendBroadcast(b);
+              }
+
+              private void checkWebSocketHandshake() {
+                  if (socketReady) return;
                   worker.execute(() -> {
                       try {
                           javax.net.ssl.SSLSocketFactory sf = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
                           try (Socket s = sf.createSocket(HOST, PORT)) {
                               s.setSoTimeout(4000);
-                              byte[] nonceBytes = new byte[16];
-                              new Random().nextBytes(nonceBytes);
-                              String key = Base64.getEncoder().encodeToString(nonceBytes);
+                              byte[] nonce = new byte[16];
+                              new Random().nextBytes(nonce);
+                              String key = Base64.getEncoder().encodeToString(nonce);
                               String req = "GET / HTTP/1.1\r\n" +
                                       "Host: " + HOST + "\r\n" +
                                       "Upgrade: websocket\r\n" +
@@ -510,24 +526,17 @@ jobs:
 
                               BufferedReader br = new BufferedReader(new InputStreamReader(s.getInputStream()));
                               String line = br.readLine();
-                              if (line != null && (line.contains("101") || line.contains("200") || line.contains("HTTP/1.1"))) {
-                                  socketConnected = true;
-                                  reconnectDelayMs = 1000L;
-                                  handler.post(() -> BiharFmWidgetProvider.pushState(
-                                          this,
-                                          broadCastMode ? "BiharFM • BROADCAST LIVE" : "BiharFM • Live",
-                                          HOST + " • Socket Linked #" + pulseCount,
-                                          streamActive
-                                  ));
+                              if (line != null && line.contains("HTTP/1.1")) {
+                                  socketReady = true;
                               }
                           }
                       } catch (Exception ignored) {
-                          socketConnected = false;
+                          socketReady = false;
                       }
                   });
               }
 
-              private void probeEndpoint() {
+              private void probeServer() {
                   worker.execute(() -> {
                       HttpURLConnection c = null;
                       try {
@@ -537,62 +546,63 @@ jobs:
                           c.setReadTimeout(4000);
                           c.setRequestMethod("GET");
                           int code = c.getResponseCode();
-                          if (code >= 200 && code < 500) {
-                              reconnectDelayMs = 1000L;
-                          } else {
-                              socketConnected = false;
-                              reconnectDelayMs = Math.min(8000L, reconnectDelayMs * 2);
+                          if (code < 200 || code >= 500) {
+                              socketReady = false;
                           }
                       } catch (Exception e) {
-                          socketConnected = false;
-                          reconnectDelayMs = Math.min(8000L, reconnectDelayMs * 2);
+                          socketReady = false;
                       } finally {
                           if (c != null) c.disconnect();
                       }
                   });
               }
 
-              private void registerNetworkListener() {
+              private void registerNetworkWatch() {
                   connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
                   if (connectivityManager == null) return;
                   networkCallback = new ConnectivityManager.NetworkCallback() {
                       @Override
                       public void onAvailable(Network network) {
-                          socketConnected = false;
-                          reconnectDelayMs = 1000L;
+                          socketReady = false;
                           handler.post(() -> {
-                              BiharFmWidgetProvider.pushState(this, "BiharFM • Re-linked", HOST + " • Network Ready", streamActive);
-                              ensureSocketHandshake();
-                              probeEndpoint();
+                              checkWebSocketHandshake();
+                              probeServer();
+                              broadcastCmd("RECONNECT");
                           });
                       }
 
                       @Override
                       public void onLost(Network network) {
-                          socketConnected = false;
-                          handler.post(() -> BiharFmWidgetProvider.pushState(this, "BiharFM • Reconnecting...", HOST + " • Waiting Net", streamActive));
+                          socketReady = false;
+                          handler.post(() -> BiharFmWidgetProvider.pushState(
+                                  this,
+                                  "BiharFM • Reconnecting...",
+                                  HOST + " • Network Lost",
+                                  listeningActive,
+                                  adminMode
+                          ));
                       }
                   };
-                  NetworkRequest request = new NetworkRequest.Builder()
+                  NetworkRequest req = new NetworkRequest.Builder()
                           .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                           .build();
-                  connectivityManager.registerNetworkCallback(request, networkCallback);
+                  connectivityManager.registerNetworkCallback(req, networkCallback);
               }
 
-              private void acquireHeavyWakeLock() {
+              private void acquireWakeLock() {
                   PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                   if (pm != null && wakeLock == null) {
-                      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM:HeavyContinuousLock");
+                      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM:PersistentStreamLock");
                       wakeLock.setReferenceCounted(false);
                       wakeLock.acquire();
                   }
               }
 
-              private void createNotificationChannel() {
+              private void createChannel() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                       NotificationChannel ch = new NotificationChannel(
                               CHANNEL_ID,
-                              "BiharFM Heavy Live Service",
+                              "BiharFM Live Audio & Signaling",
                               NotificationManager.IMPORTANCE_LOW
                       );
                       NotificationManager nm = getSystemService(NotificationManager.class);
@@ -600,24 +610,24 @@ jobs:
                   }
               }
 
-              private Notification buildNotif(String title, String text) {
-                  Intent open = new Intent(this, MainActivity.class);
+              private Notification buildNotif(String title, String sub) {
+                  Intent i = new Intent(this, MainActivity.class);
                   PendingIntent pi = PendingIntent.getActivity(
-                          this, 0, open,
+                          this, 0, i,
                           PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                   );
                   return new NotificationCompat.Builder(this, CHANNEL_ID)
                           .setContentTitle(title)
-                          .setContentText(text)
+                          .setContentText(sub)
                           .setSmallIcon(android.R.drawable.ic_media_play)
                           .setContentIntent(pi)
                           .setOngoing(true)
                           .build();
               }
 
-              private void updateNotif(String title, String text) {
+              private void updateNotif(String title, String sub) {
                   NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                  if (nm != null) nm.notify(NOTIF_ID, buildNotif(title, text));
+                  if (nm != null) nm.notify(NOTIF_ID, buildNotif(title, sub));
               }
 
               @Override
@@ -628,7 +638,7 @@ jobs:
 
               @Override
               public void onDestroy() {
-                  handler.removeCallbacks(heavyWatchdog);
+                  handler.removeCallbacks(watchdogLoop);
                   if (connectivityManager != null && networkCallback != null) {
                       try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
                   }
@@ -650,20 +660,26 @@ jobs:
           package com.biharfm.live;
 
           import android.Manifest;
+          import android.annotation.SuppressLint;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
           import android.content.Intent;
+          import android.content.IntentFilter;
           import android.content.pm.PackageManager;
-          import android.graphics.Color;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.PowerManager;
           import android.provider.Settings;
           import android.text.InputType;
-          import android.view.Gravity;
-          import android.widget.Button;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
           import android.widget.EditText;
-          import android.widget.LinearLayout;
-          import android.widget.TextView;
           import android.widget.Toast;
 
           import androidx.appcompat.app.AlertDialog;
@@ -673,114 +689,203 @@ jobs:
 
           public class MainActivity extends AppCompatActivity {
 
-              private static final String PANEL_PASS = "vk007";
-              private TextView tvPanelStatus;
-              private boolean isLiveBroadcasting = false;
+              private static final String ADMIN_PASS = "vk007";
+              private static final String WS_ENDPOINT = "wss://fmconnector.onrender.com";
 
+              private WebView webView;
+              private ValueCallback<Uri[]> fileCallback;
+              private boolean adminUnlocked = false;
+
+              private final BroadcastReceiver engineReceiver = new BroadcastReceiver() {
+                  @Override
+                  public void onReceive(Context context, Intent intent) {
+                      String cmd = intent != null ? intent.getStringExtra("cmd") : null;
+                      if (cmd == null || webView == null) return;
+                      if ("LISTENER_PLAY".equals(cmd)) {
+                          webView.evaluateJavascript("if(typeof resumeStream==='function')resumeStream();", null);
+                      } else if ("LISTENER_PAUSE".equals(cmd)) {
+                          webView.evaluateJavascript("if(typeof pauseStream==='function')pauseStream();", null);
+                      } else if ("RECONNECT".equals(cmd)) {
+                          webView.evaluateJavascript("if(typeof reconnectEngine==='function')reconnectEngine();", null);
+                      } else if ("OPEN_ADMIN".equals(cmd)) {
+                          loadMode(true);
+                      } else if ("OPEN_LISTENER".equals(cmd)) {
+                          loadMode(false);
+                      }
+                  }
+              };
+
+              @SuppressLint({"SetJavaScriptEnabled", "UnspecifiedRegisterReceiverFlag"})
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  ensurePermissionsAndBattery();
+                  requestPermsAndBattery();
                   RadioForegroundService.startWithAction(this, BiharFmWidgetProvider.ACTION_SYNC);
-                  renderControlPanelUI();
-                  handleIncomingIntent(getIntent());
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+
+                  webView.addJavascriptInterface(new NativeBridge(), "BiharFMApp");
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(PermissionRequest request) {
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                          fileCallback = cb;
+                          startActivityForResult(params.createIntent(), 707);
+                          return true;
+                      }
+                  });
+
+                  IntentFilter filter = new IntentFilter(RadioForegroundService.BROADCAST_CMD);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      registerReceiver(engineReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                  } else {
+                      registerReceiver(engineReceiver, filter);
+                  }
+
+                  loadMode(false);
+                  handleIntent(getIntent());
               }
 
               @Override
               protected void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
                   setIntent(intent);
-                  handleIncomingIntent(intent);
+                  handleIntent(intent);
               }
 
-              private void handleIncomingIntent(Intent intent) {
-                  if (intent != null && intent.getBooleanExtra("ask_panel_password", false)) {
-                      showPasswordPrompt();
+              private void handleIntent(Intent intent) {
+                  if (intent != null && intent.getBooleanExtra("require_admin_password", false)) {
+                      showAdminPasswordDialog();
                   }
               }
 
-              private void showPasswordPrompt() {
+              private void showAdminPasswordDialog() {
                   AlertDialog.Builder b = new AlertDialog.Builder(this);
-                  b.setTitle("BiharFM Control Panel");
-                  b.setMessage("Enter password to unlock Control Panel:");
+                  b.setTitle("BiharFM Admin Login");
+                  b.setMessage("Enter admin password to open Admin Panel:");
 
                   final EditText et = new EditText(this);
                   et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
                   et.setHint("Password");
                   b.setView(et);
 
-                  b.setPositiveButton("Unlock", (d, w) -> {
-                      if (PANEL_PASS.equals(et.getText().toString().trim())) {
-                          Toast.makeText(this, "Control Panel Unlocked", Toast.LENGTH_SHORT).show();
-                          if (tvPanelStatus != null) {
-                              tvPanelStatus.setText("Panel Unlocked • Ready for Live Controls");
-                          }
+                  b.setPositiveButton("Unlock Admin", (d, w) -> {
+                      if (ADMIN_PASS.equals(et.getText().toString().trim())) {
+                          adminUnlocked = true;
+                          RadioForegroundService.setAdminMode(this, true);
+                          loadMode(true);
+                          Toast.makeText(this, "Admin Unlocked", Toast.LENGTH_SHORT).show();
                       } else {
-                          Toast.makeText(this, "Wrong Password", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, "Invalid Password", Toast.LENGTH_SHORT).show();
                       }
                   });
-                  b.setNegativeButton("Cancel", (d, w) -> d.cancel());
+                  b.setNegativeButton("Listener View", (d, w) -> {
+                      adminUnlocked = false;
+                      RadioForegroundService.setAdminMode(this, false);
+                      loadMode(false);
+                  });
                   b.show();
               }
 
-              private void renderControlPanelUI() {
-                  LinearLayout root = new LinearLayout(this);
-                  root.setOrientation(LinearLayout.VERTICAL);
-                  root.setGravity(Gravity.CENTER_HORIZONTAL);
-                  root.setBackgroundColor(Color.parseColor("#0A0A0F"));
-                  root.setPadding(48, 80, 48, 48);
-
-                  TextView title = new TextView(this);
-                  title.setText("BIHAR FM CONTROL PANEL");
-                  title.setTextColor(Color.parseColor("#FF2B2B"));
-                  title.setTextSize(22f);
-                  root.addView(title);
-
-                  tvPanelStatus = new TextView(this);
-                  tvPanelStatus.setText("Endpoint: wss://fmconnector.onrender.com • Service Active");
-                  tvPanelStatus.setTextColor(Color.parseColor("#E0E0E0"));
-                  tvPanelStatus.setTextSize(14f);
-                  tvPanelStatus.setPadding(0, 24, 0, 48);
-                  root.addView(tvPanelStatus);
-
-                  Button btnGoLive = new Button(this);
-                  btnGoLive.setText("GO LIVE / STOP BROADCAST");
-                  btnGoLive.setBackgroundColor(Color.parseColor("#FF2B2B"));
-                  btnGoLive.setTextColor(Color.WHITE);
-                  btnGoLive.setOnClickListener(v -> {
-                      isLiveBroadcasting = !isLiveBroadcasting;
-                      RadioForegroundService.setBroadcastMode(this, isLiveBroadcasting);
-                      tvPanelStatus.setText(isLiveBroadcasting ? "STATUS: BROADCAST LIVE" : "STATUS: LISTENER / STANDBY");
-                  });
-                  root.addView(btnGoLive);
-
-                  Button btnReconnect = new Button(this);
-                  btnReconnect.setText("FORCE RECONNECT");
-                  btnReconnect.setBackgroundColor(Color.parseColor("#1E1E2E"));
-                  btnReconnect.setTextColor(Color.WHITE);
-                  btnReconnect.setOnClickListener(v -> {
-                      RadioForegroundService.startWithAction(this, BiharFmWidgetProvider.ACTION_RECONNECT);
-                      tvPanelStatus.setText("STATUS: FORCING RECONNECT...");
-                  });
-                  root.addView(btnReconnect);
-
-                  Button btnUnlock = new Button(this);
-                  btnUnlock.setText("PASSWORD AUTH (vk007)");
-                  btnUnlock.setBackgroundColor(Color.parseColor("#151522"));
-                  btnUnlock.setTextColor(Color.parseColor("#00FF80"));
-                  btnUnlock.setOnClickListener(v -> showPasswordPrompt());
-                  root.addView(btnUnlock);
-
-                  setContentView(root);
+              private void loadMode(boolean asAdmin) {
+                  String html = asAdmin ? buildAdminHtml() : buildListenerHtml();
+                  webView.loadDataWithBaseURL("https://biharfm.local/", html, "text/html", "UTF-8", null);
               }
 
-              private void ensurePermissionsAndBattery() {
+              private String buildListenerHtml() {
+                  return "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1.0'>" +
+                          "<style>body{background:#0a0a0f;color:#fff;font-family:sans-serif;padding:24px;text-align:center}" +
+                          ".box{background:#151520;padding:20px;border-radius:14px;margin-top:24px}" +
+                          "button{background:#ff2b2b;color:#fff;border:none;padding:12px 20px;border-radius:10px;margin:8px;font-weight:bold}" +
+                          "</style></head><body><h2>BiharFM Listener</h2><p id='st'>Connecting to " + WS_ENDPOINT + "...</p>" +
+                          "<div class='box'><h3 id='trk'>Live Audio Stream</h3>" +
+                          "<button onclick='resumeStream()'>Play / Live</button>" +
+                          "<button onclick='pauseStream()'>Pause</button>" +
+                          "<button onclick='reconnectEngine()'>Reconnect</button>" +
+                          "<button onclick='BiharFMApp.openPassword()'>Admin (vk007)</button></div>" +
+                          "<audio id='aud' autoplay></audio><script>" +
+                          "const WS_URL='" + WS_ENDPOINT + "';let ws=null,pc=null,aud=document.getElementById('aud');" +
+                          "function setSt(t){document.getElementById('st').textContent=t;BiharFMApp.syncWidget(t,document.getElementById('trk').textContent,!aud.paused);}" +
+                          "function connectWS(){if(ws&&(ws.readyState===0||ws.readyState===1))return;ws=new WebSocket(WS_URL);" +
+                          "ws.onopen=()=>{setSt('Listener Connected');ws.send(JSON.stringify({type:'register',role:'listener'}));};" +
+                          "ws.onmessage=async(ev)=>{const m=JSON.parse(ev.data||{});" +
+                          "if(m.type==='offer'){if(pc)pc.close();pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});" +
+                          "pc.ontrack=(e)=>{aud.srcObject=e.streams[0];aud.play().catch(()=>{});setSt('LIVE STREAMING');};" +
+                          "pc.onicecandidate=(e)=>{if(e.candidate&&ws.readyState===1)ws.send(JSON.stringify({type:'candidate',target:m.from,payload:e.candidate}));};" +
+                          "await pc.setRemoteDescription(m.payload);const ans=await pc.createAnswer();await pc.setLocalDescription(ans);" +
+                          "ws.send(JSON.stringify({type:'answer',target:m.from,payload:ans}));}" +
+                          "if(m.type==='candidate'&&pc){try{await pc.addIceCandidate(m.payload);}catch(e){}}" +
+                          "if(m.type==='metadata'){const p=m.payload||m;if(p.title){document.getElementById('trk').textContent=p.title+(p.artist?' - '+p.artist:'');setSt('LIVE STREAMING');}}};" +
+                          "ws.onclose=()=>{setSt('Reconnecting...');setTimeout(connectWS,2000);};}" +
+                          "function resumeStream(){if(aud.srcObject)aud.play().catch(()=>{});connectWS();}" +
+                          "function pauseStream(){aud.pause();setSt('Paused');}" +
+                          "function reconnectEngine(){if(ws)try{ws.close();}catch(e){}setTimeout(connectWS,500);}" +
+                          "connectWS();</script></body></html>";
+              }
+
+              private String buildAdminHtml() {
+                  return "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1.0'>" +
+                          "<style>body{background:#0a0a0a;color:#f1f1f1;font-family:sans-serif;padding:20px}" +
+                          ".panel{background:#161616;padding:18px;border-radius:14px;margin-top:16px}" +
+                          "button{background:#ff2b2b;color:#fff;border:none;padding:12px 16px;border-radius:10px;margin:6px 4px;font-weight:bold}" +
+                          ".sec{background:#242430}" +
+                          "</style></head><body><h2>BiharFM Admin Control Panel</h2><p id='st'>Admin Ready • " + WS_ENDPOINT + "</p>" +
+                          "<div class='panel'><input type='file' id='files' accept='audio/*' multiple /><br><br>" +
+                          "<button onclick='goLive()'>Go Live</button>" +
+                          "<button class='sec' onclick='togglePlay()'>Play / Pause</button>" +
+                          "<button class='sec' onclick='nextSong()'>Next Track</button>" +
+                          "<button class='sec' onclick='toggleMic()'>Mic Mix</button>" +
+                          "<button class='sec' onclick='reconnectEngine()'>Reconnect</button>" +
+                          "<button class='sec' onclick='BiharFMApp.backToListener()'>Listener View</button></div>" +
+                          "<audio id='player' crossorigin='anonymous'></audio><script>" +
+                          "const WS_URL='" + WS_ENDPOINT + "';let ws=null,pcs=new Map(),list=[],idx=-1,stream=null,track=null,mic=null,micOn=false;" +
+                          "const player=document.getElementById('player');" +
+                          "function setSt(t){document.getElementById('st').textContent=t;BiharFMApp.syncWidget(t,'Admin Broadcaster',!player.paused);}" +
+                          "function connectWS(){if(ws&&(ws.readyState===0||ws.readyState===1))return;ws=new WebSocket(WS_URL);" +
+                          "ws.onopen=()=>{setSt('Admin WS Connected');ws.send(JSON.stringify({type:'register',role:'broadcaster'}));};" +
+                          "ws.onmessage=async(ev)=>{const m=JSON.parse(ev.data||{});" +
+                          "if(m.type==='listener-joined'&&m.id)await makePeer(m.id);" +
+                          "if(m.type==='answer'&&pcs.get(m.from))await pcs.get(m.from).setRemoteDescription(m.payload).catch(()=>{});" +
+                          "if(m.type==='candidate'&&pcs.get(m.from))try{await pcs.get(m.from).addIceCandidate(m.payload);}catch(e){}};" +
+                          "ws.onclose=()=>{setSt('Admin Reconnecting...');setTimeout(connectWS,2000);};}" +
+                          "async function makePeer(id){const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});pcs.set(id,pc);" +
+                          "if(track&&stream)try{pc.addTrack(track,stream);}catch(e){}" +
+                          "pc.onicecandidate=(e)=>{if(e.candidate&&ws.readyState===1)ws.send(JSON.stringify({type:'candidate',target:id,payload:e.candidate}));};" +
+                          "const off=await pc.createOffer();await pc.setLocalDescription(off);if(ws.readyState===1)ws.send(JSON.stringify({type:'offer',target:id,payload:pc.localDescription}));}" +
+                          "document.getElementById('files').onchange=(e)=>{list=Array.from(e.target.files||[]);if(list.length)playAt(0);};" +
+                          "async function playAt(i){if(!list[i])return;idx=i;player.src=URL.createObjectURL(list[i]);await player.play();stream=player.captureStream();track=stream.getAudioTracks()[0];" +
+                          "for(const [id,pc] of pcs.entries()){const s=pc.getSenders().find(x=>x.track&&x.track.kind==='audio');if(s)await s.replaceTrack(track);else await makePeer(id);}" +
+                          "if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'metadata',payload:{title:list[i].name,artist:'BiharFM Admin',cover:''}}));setSt('BROADCASTING LIVE: '+list[i].name);}" +
+                          "function goLive(){if(!list.length)return alert('Select audio files first');playAt(idx<0?0:idx);}" +
+                          "function togglePlay(){if(!player.src)return;if(player.paused)player.play();else player.pause();}" +
+                          "function nextSong(){if(idx+1<list.length)playAt(idx+1);}" +
+                          "async function toggleMic(){if(!micOn){mic=await navigator.mediaDevices.getUserMedia({audio:true});const ctx=new AudioContext();const dst=ctx.createMediaStreamDestination();" +
+                          "if(stream)ctx.createMediaStreamSource(stream).connect(dst);ctx.createMediaStreamSource(mic).connect(dst);stream=dst.stream;track=stream.getAudioTracks()[0];micOn=true;setSt('Mic + Audio Live');}" +
+                          "else{if(mic)mic.getTracks().forEach(t=>t.stop());micOn=false;setSt('Mic Off');}}" +
+                          "function reconnectEngine(){if(ws)try{ws.close();}catch(e){}setTimeout(connectWS,500);}" +
+                          "connectWS();</script></body></html>";
+              }
+
+              private void requestPermsAndBattery() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                       if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                           ActivityCompat.requestPermissions(this, new String[]{
                                   Manifest.permission.RECORD_AUDIO,
                                   Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? Manifest.permission.POST_NOTIFICATIONS : Manifest.permission.INTERNET
-                          }, 100);
+                          }, 303);
                       }
                       PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
                       if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
@@ -792,14 +897,50 @@ jobs:
                       }
                   }
               }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == 707 && fileCallback != null) {
+                      fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                      fileCallback = null;
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  try { unregisterReceiver(engineReceiver); } catch (Exception ignored) {}
+                  super.onDestroy();
+              }
+
+              public class NativeBridge {
+                  @JavascriptInterface
+                  public void syncWidget(String status, String track, boolean listening) {
+                      runOnUiThread(() -> BiharFmWidgetProvider.pushState(MainActivity.this, "BiharFM • " + status, track, listening, adminUnlocked));
+                  }
+
+                  @JavascriptInterface
+                  public void openPassword() {
+                      runOnUiThread(() -> showAdminPasswordDialog());
+                  }
+
+                  @JavascriptInterface
+                  public void backToListener() {
+                      runOnUiThread(() -> {
+                          adminUnlocked = false;
+                          RadioForegroundService.setAdminMode(MainActivity.this, false);
+                          loadMode(false);
+                      });
+                  }
+              }
           }
           EOF
 
-      - name: Build APK with Gradle
+      - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Upload Built APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BiharFM-Heavy-Widget-APK
+          name: BiharFM-Listener-Admin-APK
           path: app/build/outputs/apk/debug/*.apk
