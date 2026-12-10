@@ -499,7 +499,7 @@ jobs:
                       public void onLost(Network network) {
                           socketReady = false;
                           handler.post(() -> BiharFmWidgetProvider.pushState(
-                                  this,
+                                  RadioForegroundService.this,
                                   "BiharFM • Reconnecting...",
                                   HOST + " • Network Lost",
                                   listeningActive,
