@@ -877,7 +877,7 @@ jobs:
             -d build/classes \
             $(find app/src/main/java build/gen -name "*.java")
 
-          "$BT_DIR/d8" --dex --output build/dex build/classes
+          "$BT_DIR/d8" --output build/dex $(find build/classes -name "*.class")
 
           cp build/app-unsigned.apk build/app-aligned.apk
           cd build/dex && zip -q ../app-aligned.apk classes.dex && cd ../..
