@@ -1,0 +1,6 @@
+{
+  "name": "biharfm-widget-apk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BiharFM Live Android APK built via GitHub Actions with heavy Foreground Service and Home Widget"
+}
