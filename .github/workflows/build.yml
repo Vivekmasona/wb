@@ -1,3 +1,4 @@
+
 name: Build BiharFM Listener + Admin Widget APK
 
 on:
@@ -27,7 +28,7 @@ jobs:
 
       - name: Scaffold Gradle Project & Wrapper
         run: |
-          mkdir -p gradle/wrapper app/src/main/java/com/biharfm/live app/src/main/res/layout app/src/main/res/xml
+          mkdir -p gradle/wrapper /tmp/gw_src app/src/main/java/com/biharfm/live app/src/main/res/layout app/src/main/res/xml
 
           cat << 'EOF' > settings.gradle
           rootProject.name = "BiharFMWidget"
@@ -60,9 +61,88 @@ jobs:
           zipStorePath=wrapper/dists
           EOF
 
-          curl -fsSL https://services.gradle.org/distributions/gradle-8.2.2-bin.zip -o /tmp/gradle-8.2.2-bin.zip
-          unzip -q /tmp/gradle-8.2.2-bin.zip -d /tmp/gradle-extracted
-          cp /tmp/gradle-extracted/gradle-8.2.2/lib/plugins/gradle-wrapper-*.jar gradle/wrapper/gradle-wrapper.jar || cp /tmp/gradle-extracted/gradle-8.2.2/lib/gradle-launcher-*.jar gradle/wrapper/gradle-wrapper.jar
+          cat << 'EOF' > /tmp/gw_src/GradleWrapperMain.java
+          package org.gradle.wrapper;
+
+          import java.io.*;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.file.*;
+          import java.util.Properties;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
+
+          public class GradleWrapperMain {
+              public static void main(String[] args) throws Exception {
+                  Path root = Paths.get("").toAbsolutePath();
+                  Properties props = new Properties();
+                  try (InputStream in = Files.newInputStream(root.resolve("gradle/wrapper/gradle-wrapper.properties"))) {
+                      props.load(in);
+                  }
+                  String distUrl = props.getProperty("distributionUrl").replace("\\:", ":");
+                  String gradleHomeEnv = System.getenv("GRADLE_USER_HOME");
+                  Path gradleUserHome = (gradleHomeEnv != null && !gradleHomeEnv.isEmpty())
+                          ? Paths.get(gradleHomeEnv)
+                          : Paths.get(System.getProperty("user.home"), ".gradle");
+
+                  Path distsDir = gradleUserHome.resolve("wrapper/dists/biharfm-gradle");
+                  Files.createDirectories(distsDir);
+                  Path zipPath = distsDir.resolve("gradle-dist.zip");
+                  Path extractedDir = distsDir.resolve("extracted");
+
+                  if (!Files.exists(extractedDir)) {
+                      HttpURLConnection conn = (HttpURLConnection) new URL(distUrl).openConnection();
+                      conn.setInstanceFollowRedirects(true);
+                      conn.setConnectTimeout(30000);
+                      conn.setReadTimeout(60000);
+                      try (InputStream is = conn.getInputStream()) {
+                          Files.copy(is, zipPath, StandardCopyOption.REPLACE_EXISTING);
+                      }
+                      try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipPath))) {
+                          ZipEntry entry;
+                          while ((entry = zis.getNextEntry()) != null) {
+                              Path out = extractedDir.resolve(entry.getName()).normalize();
+                              if (!out.startsWith(extractedDir)) continue;
+                              if (entry.isDirectory()) {
+                                  Files.createDirectories(out);
+                              } else {
+                                  Files.createDirectories(out.getParent());
+                                  Files.copy(zis, out, StandardCopyOption.REPLACE_EXISTING);
+                              }
+                          }
+                      }
+                  }
+
+                  Path gradleBin = null;
+                  try (DirectoryStream<Path> stream = Files.newDirectoryStream(extractedDir)) {
+                      for (Path p : stream) {
+                          Path candidate = p.resolve("bin/gradle");
+                          if (Files.exists(candidate)) {
+                              gradleBin = candidate;
+                              break;
+                          }
+                      }
+                  }
+                  if (gradleBin == null) {
+                      throw new IllegalStateException("Gradle binary not found in extracted distribution");
+                  }
+                  gradleBin.toFile().setExecutable(true);
+
+                  String[] cmd = new String[args.length + 1];
+                  cmd[0] = gradleBin.toString();
+                  System.arraycopy(args, 0, cmd, 1, args.length);
+
+                  ProcessBuilder pb = new ProcessBuilder(cmd);
+                  pb.directory(root.toFile());
+                  pb.inheritIO();
+                  int code = pb.start().waitFor();
+                  System.exit(code);
+              }
+          }
+          EOF
+
+          javac -d /tmp/gw_src /tmp/gw_src/GradleWrapperMain.java
+          jar cfe gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain -C /tmp/gw_src .
 
           cat << 'EOF' > gradlew
           #!/usr/bin/env sh
