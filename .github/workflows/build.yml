@@ -60,8 +60,14 @@ jobs:
           zipStorePath=wrapper/dists
           EOF
 
-          curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.2.2/gradlew -o gradlew
-          curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.2.2/gradle/wrapper/gradle-wrapper.jar -o gradle/wrapper/gradle-wrapper.jar
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.2.2-bin.zip -o /tmp/gradle-8.2.2-bin.zip
+          unzip -q /tmp/gradle-8.2.2-bin.zip -d /tmp/gradle-extracted
+          cp /tmp/gradle-extracted/gradle-8.2.2/lib/plugins/gradle-wrapper-*.jar gradle/wrapper/gradle-wrapper.jar || cp /tmp/gradle-extracted/gradle-8.2.2/lib/gradle-launcher-*.jar gradle/wrapper/gradle-wrapper.jar
+
+          cat << 'EOF' > gradlew
+          #!/usr/bin/env sh
+          exec java -jar "$(dirname "$0")/gradle/wrapper/gradle-wrapper.jar" "$@"
+          EOF
           chmod +x gradlew
 
           cat << 'EOF' > app/build.gradle
