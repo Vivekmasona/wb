@@ -1,4 +1,3 @@
-
 name: Build BiharFM Listener + Admin Widget APK
 
 on:
@@ -76,22 +75,32 @@ jobs:
               public static void main(String[] args) throws Exception {
                   Path root = Paths.get("").toAbsolutePath();
                   Properties props = new Properties();
-                  try (InputStream in = Files.newInputStream(root.resolve("gradle/wrapper/gradle-wrapper.properties"))) {
-                      props.load(in);
+                  Path propsFile = root.resolve("gradle/wrapper/gradle-wrapper.properties");
+                  if (Files.exists(propsFile)) {
+                      try (InputStream in = Files.newInputStream(propsFile)) {
+                          props.load(in);
+                      }
                   }
-                  String distUrl = props.getProperty("distributionUrl").replace("\\:", ":");
+                  String distUrl = props.getProperty("distributionUrl", "https://services.gradle.org/distributions/gradle-8.2.2-bin.zip")
+                          .replace("\\:", ":")
+                          .trim();
+                  if (distUrl.isEmpty() || !distUrl.startsWith("http")) {
+                      distUrl = "https://services.gradle.org/distributions/gradle-8.2.2-bin.zip";
+                  }
+
                   String gradleHomeEnv = System.getenv("GRADLE_USER_HOME");
                   Path gradleUserHome = (gradleHomeEnv != null && !gradleHomeEnv.isEmpty())
                           ? Paths.get(gradleHomeEnv)
                           : Paths.get(System.getProperty("user.home"), ".gradle");
 
-                  Path distsDir = gradleUserHome.resolve("wrapper/dists/biharfm-gradle");
+                  Path distsDir = gradleUserHome.resolve("wrapper/dists/biharfm-gradle-8.2.2");
                   Files.createDirectories(distsDir);
-                  Path zipPath = distsDir.resolve("gradle-dist.zip");
+                  Path zipPath = distsDir.resolve("gradle-8.2.2-bin.zip");
                   Path extractedDir = distsDir.resolve("extracted");
 
                   if (!Files.exists(extractedDir)) {
                       HttpURLConnection conn = (HttpURLConnection) new URL(distUrl).openConnection();
+                      conn.setRequestProperty("User-Agent", "Mozilla/5.0");
                       conn.setInstanceFollowRedirects(true);
                       conn.setConnectTimeout(30000);
                       conn.setReadTimeout(60000);
