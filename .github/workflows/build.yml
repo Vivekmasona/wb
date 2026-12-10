@@ -60,85 +60,41 @@ jobs:
           zipStorePath=wrapper/dists
           EOF
 
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          DIST_ROOT="$GRADLE_HOME_DIR/wrapper/dists/biharfm-gradle-8.2.2"
+          mkdir -p "$DIST_ROOT/extracted"
+          curl -fSL "https://services.gradle.org/distributions/gradle-8.2.2-bin.zip" -o /tmp/gradle-8.2.2-bin.zip
+          unzip -oq /tmp/gradle-8.2.2-bin.zip -d "$DIST_ROOT/extracted"
+          chmod +x "$DIST_ROOT/extracted/gradle-8.2.2/bin/gradle"
+
           cat << 'EOF' > /tmp/gw_src/GradleWrapperMain.java
           package org.gradle.wrapper;
 
-          import java.io.*;
-          import java.net.HttpURLConnection;
-          import java.net.URL;
-          import java.nio.file.*;
-          import java.util.Properties;
-          import java.util.zip.ZipEntry;
-          import java.util.zip.ZipInputStream;
+          import java.io.File;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
 
           public class GradleWrapperMain {
               public static void main(String[] args) throws Exception {
                   Path root = Paths.get("").toAbsolutePath();
-                  Properties props = new Properties();
-                  Path propsFile = root.resolve("gradle/wrapper/gradle-wrapper.properties");
-                  if (Files.exists(propsFile)) {
-                      try (InputStream in = Files.newInputStream(propsFile)) {
-                          props.load(in);
-                      }
-                  }
-                  String distUrl = props.getProperty("distributionUrl", "https://services.gradle.org/distributions/gradle-8.2.2-bin.zip")
-                          .replace("\\:", ":")
-                          .trim();
-                  if (distUrl.isEmpty() || !distUrl.startsWith("http")) {
-                      distUrl = "https://services.gradle.org/distributions/gradle-8.2.2-bin.zip";
-                  }
-
                   String gradleHomeEnv = System.getenv("GRADLE_USER_HOME");
                   Path gradleUserHome = (gradleHomeEnv != null && !gradleHomeEnv.isEmpty())
                           ? Paths.get(gradleHomeEnv)
                           : Paths.get(System.getProperty("user.home"), ".gradle");
 
-                  Path distsDir = gradleUserHome.resolve("wrapper/dists/biharfm-gradle-8.2.2");
-                  Files.createDirectories(distsDir);
-                  Path zipPath = distsDir.resolve("gradle-8.2.2-bin.zip");
-                  Path extractedDir = distsDir.resolve("extracted");
+                  Path gradleBin = gradleUserHome
+                          .resolve("wrapper/dists/biharfm-gradle-8.2.2/extracted/gradle-8.2.2/bin/gradle");
 
-                  if (!Files.exists(extractedDir)) {
-                      HttpURLConnection conn = (HttpURLConnection) new URL(distUrl).openConnection();
-                      conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-                      conn.setInstanceFollowRedirects(true);
-                      conn.setConnectTimeout(30000);
-                      conn.setReadTimeout(60000);
-                      try (InputStream is = conn.getInputStream()) {
-                          Files.copy(is, zipPath, StandardCopyOption.REPLACE_EXISTING);
-                      }
-                      try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipPath))) {
-                          ZipEntry entry;
-                          while ((entry = zis.getNextEntry()) != null) {
-                              Path out = extractedDir.resolve(entry.getName()).normalize();
-                              if (!out.startsWith(extractedDir)) continue;
-                              if (entry.isDirectory()) {
-                                  Files.createDirectories(out);
-                              } else {
-                                  Files.createDirectories(out.getParent());
-                                  Files.copy(zis, out, StandardCopyOption.REPLACE_EXISTING);
-                              }
-                          }
-                      }
+                  if (!Files.exists(gradleBin)) {
+                      throw new IllegalStateException("Missing gradle binary at: " + gradleBin);
                   }
 
-                  Path gradleBin = null;
-                  try (DirectoryStream<Path> stream = Files.newDirectoryStream(extractedDir)) {
-                      for (Path p : stream) {
-                          Path candidate = p.resolve("bin/gradle");
-                          if (Files.exists(candidate)) {
-                              gradleBin = candidate;
-                              break;
-                          }
-                      }
-                  }
-                  if (gradleBin == null) {
-                      throw new IllegalStateException("Gradle binary not found in extracted distribution");
-                  }
-                  gradleBin.toFile().setExecutable(true);
+                  File binFile = gradleBin.toFile();
+                  binFile.setExecutable(true);
 
                   String[] cmd = new String[args.length + 1];
-                  cmd[0] = gradleBin.toString();
+                  cmd[0] = binFile.getAbsolutePath();
                   System.arraycopy(args, 0, cmd, 1, args.length);
 
                   ProcessBuilder pb = new ProcessBuilder(cmd);
