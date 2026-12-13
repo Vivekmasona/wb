@@ -28,17 +28,6 @@ jobs:
         uses: android-actions/setup-android@v4
         continue-on-error: true
 
-      - name: Cache Gradle Packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-8.2.1-${{ hashFiles('**/build.gradle*', '**/gradle.properties*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-8.2.1-
-            gradle-${{ runner.os }}-
-
       - name: Verify Preinstalled Android SDK & Accept Licenses
         run: |
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
@@ -1308,21 +1297,28 @@ jobs:
       - name: Sync Capacitor & Build Debug APK
         run: |
           ./node_modules/.bin/cap sync android
+          cat << 'INIT_EOF' > /tmp/maven-mirror.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+                      maven { url = uri("https://repo1.maven.org/maven2/") }
+                      google()
+                      mavenCentral()
+                  }
+              }
+              repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+                  maven { url = uri("https://repo1.maven.org/maven2/") }
+                  google()
+                  mavenCentral()
+              }
+          }
+          INIT_EOF
+
           cd android
           chmod +x gradlew
-          ok=0
-          for attempt in 1 2 3; do
-            echo "Gradle assembleDebug attempt $attempt..."
-            if ./gradlew assembleDebug --no-daemon; then
-              ok=1
-              break
-            fi
-            sleep $((attempt * 10))
-          done
-          if [ "$ok" -ne 1 ]; then
-            echo "Gradle build failed after retries"
-            exit 1
-          fi
+          ./gradlew assembleDebug --init-script /tmp/maven-mirror.gradle --no-daemon
 
       - name: Upload Bihar FM Host APK Artifact
         uses: actions/upload-artifact@v4
