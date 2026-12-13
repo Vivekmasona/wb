@@ -534,7 +534,8 @@ jobs:
                   }));
                   renderPlaylist();
                 } catch (err) {
-                  playlistEl.innerHTML = `<div class="empty-msg">Allow Music & Audio permission in App Settings, then tap rescan.</div>`;
+                  const msg = err?.message || "Tap rescan button to grant Music & Audio access.";
+                  playlistEl.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
                 }
               }
 
@@ -908,8 +909,10 @@ jobs:
           package $PKG_NAME;
 
           import android.Manifest;
+          import android.app.Activity;
           import android.content.ContentResolver;
           import android.content.ContentUris;
+          import android.content.pm.PackageManager;
           import android.database.Cursor;
           import android.graphics.Bitmap;
           import android.graphics.BitmapFactory;
@@ -918,44 +921,69 @@ jobs:
           import android.os.Build;
           import android.provider.MediaStore;
           import android.util.Base64;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.getcapacitor.JSArray;
           import com.getcapacitor.JSObject;
-          import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.getcapacitor.annotation.Permission;
-          import com.getcapacitor.annotation.PermissionCallback;
           import java.io.ByteArrayOutputStream;
+          import java.util.ArrayList;
+          import java.util.List;
 
-          @CapacitorPlugin(
-              name = "MusicScanner",
-              permissions = {
-                  @Permission(alias = "audio", strings = {
-                      Manifest.permission.READ_MEDIA_AUDIO,
-                      Manifest.permission.READ_EXTERNAL_STORAGE
-                  })
-              }
-          )
+          @CapacitorPlugin(name = "MusicScanner")
           public class MusicScannerPlugin extends Plugin {
+              public static final int AUDIO_REQ_CODE = 7701;
+              private static PluginCall pendingScanCall = null;
+              private static MusicScannerPlugin activeInstance = null;
+
+              @Override
+              public void load() {
+                  activeInstance = this;
+              }
+
+              private String[] requiredAudioPermissions() {
+                  List<String> perms = new ArrayList<>();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      perms.add(Manifest.permission.READ_MEDIA_AUDIO);
+                  } else {
+                      perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                  }
+                  return perms.toArray(new String[0]);
+              }
+
+              private boolean hasAudioPermission() {
+                  for (String p : requiredAudioPermissions()) {
+                      if (ContextCompat.checkSelfPermission(getContext(), p) == PackageManager.PERMISSION_GRANTED) {
+                          return true;
+                      }
+                  }
+                  return false;
+              }
 
               @PluginMethod
               public void scanAllSongs(PluginCall call) {
-                  if (getPermissionState("audio") != PermissionState.GRANTED) {
-                      requestPermissionForAlias("audio", call, "permissionCallback");
+                  if (hasAudioPermission()) {
+                      fetchSongs(call);
                       return;
                   }
-                  fetchSongs(call);
+                  Activity act = getActivity();
+                  if (act != null) {
+                      pendingScanCall = call;
+                      ActivityCompat.requestPermissions(act, requiredAudioPermissions(), AUDIO_REQ_CODE);
+                  } else {
+                      fetchSongs(call);
+                  }
               }
 
-              @PermissionCallback
-              private void permissionCallback(PluginCall call) {
-                  if (getPermissionState("audio") == PermissionState.GRANTED || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                      fetchSongs(call);
-                  } else {
-                      call.reject("Music & Audio permission denied");
-                  }
+              public static void onActivityPermissionResult(int requestCode, int[] grantResults) {
+                  if (requestCode != AUDIO_REQ_CODE) return;
+                  PluginCall call = pendingScanCall;
+                  pendingScanCall = null;
+                  if (call == null || activeInstance == null) return;
+                  activeInstance.fetchSongs(call);
               }
 
               private boolean isCallRecording(String text) {
@@ -1051,7 +1079,7 @@ jobs:
                           ret.put("songs", songList);
                           call.resolve(ret);
                       } catch (Exception e) {
-                          call.reject("Scan error: " + e.getMessage(), e);
+                          call.reject("Allow Music & Audio permission in App Settings, then tap rescan.");
                       }
                   }).start();
               }
@@ -1166,6 +1194,7 @@ jobs:
           import android.content.Intent;
           import android.os.Build;
           import android.os.Bundle;
+          import androidx.annotation.NonNull;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
@@ -1178,6 +1207,12 @@ jobs:
                   registerPlugin(MusicScannerPlugin.class);
                   registerPlugin(LiveServiceControlPlugin.class);
                   super.onCreate(savedInstanceState);
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  MusicScannerPlugin.onActivityPermissionResult(requestCode, grantResults);
               }
 
               @CapacitorPlugin(name = "LiveServiceControl")
