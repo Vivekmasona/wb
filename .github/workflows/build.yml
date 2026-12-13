@@ -68,7 +68,7 @@ jobs:
             printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Bihar FM Host HTML (Fast Scan + Big Square Cards + Autoplay Next)
+      - name: Write Bihar FM Host HTML (Cover Art + Host Mute + Background Live + Autoplay Next)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -175,6 +175,51 @@ jobs:
                 100% { transform: rotate(360deg); }
               }
 
+              .host-mute-bar {
+                position: fixed;
+                top: 60px;
+                left: 86px;
+                right: 0;
+                height: 44px;
+                background: #101010;
+                border-bottom: 1px solid #1e1e1e;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 12px;
+                z-index: 16;
+              }
+
+              .host-mute-label {
+                font-size: 0.78rem;
+                color: #999;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+
+              #hostMuteBtn {
+                background: #1d1d1d;
+                border: 1px solid #2f2f2f;
+                color: #f1f1f1;
+                padding: 6px 12px;
+                border-radius: 8px;
+                font-size: 0.78rem;
+                font-weight: 600;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                cursor: pointer;
+                transition: 0.2s;
+                flex-shrink: 0;
+              }
+
+              #hostMuteBtn.muted {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
               .sidebar {
                 position: fixed;
                 top: 60px;
@@ -231,7 +276,7 @@ jobs:
 
               main {
                 position: absolute;
-                top: 60px;
+                top: 104px;
                 bottom: 70px;
                 left: 86px;
                 right: 0;
@@ -284,8 +329,16 @@ jobs:
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                color: #666;
+                color: #777;
                 font-size: 22px;
+                overflow: hidden;
+              }
+
+              .cover img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
               }
 
               .meta {
@@ -417,6 +470,7 @@ jobs:
 
               @media (max-width: 600px) {
                 .sidebar { width: 70px; }
+                .host-mute-bar { left: 70px; }
                 main { left: 70px; }
                 .cover { width: 58px; height: 58px; }
                 .live-btn { width: 70px; height: 70px; }
@@ -433,6 +487,14 @@ jobs:
                 <div id="statusDot"></div>
               </div>
             </header>
+
+            <div class="host-mute-bar">
+              <span class="host-mute-label">Host Output Control</span>
+              <button id="hostMuteBtn" type="button" title="Mute/Unmute Host Speaker Only">
+                <i class="fa-solid fa-volume-high"></i>
+                <span>Host Mute</span>
+              </button>
+            </div>
 
             <div class="sidebar">
               <button id="prevBtn" title="Previous"><i class="fa-solid fa-backward"></i></button>
@@ -470,6 +532,7 @@ jobs:
               const listenersEl = document.getElementById("listeners");
               const qualityDisplay = document.getElementById("quality");
               const qualitySel = document.getElementById("qualitySel");
+              const hostMuteBtn = document.getElementById("hostMuteBtn");
               const rescanBtn = document.getElementById("rescanBtn");
               const playlistEl = document.getElementById("playlist");
               const prevBtn = document.getElementById("prevBtn");
@@ -488,6 +551,7 @@ jobs:
               let tracksMeta = [];
               let currentIndex = -1;
               let isLiveActive = false;
+              let hostMuted = false;
               let localStream = null;
               let currentTrack = null;
               let micStream = null;
@@ -499,6 +563,7 @@ jobs:
               let playerNode = null;
               let musicGain = null;
               let micGain = null;
+              let hostMonitorGain = null;
               let streamDest = null;
 
               function ensureAudioGraph() {
@@ -508,13 +573,16 @@ jobs:
                   playerNode = audioCtx.createMediaElementSource(player);
                   musicGain = audioCtx.createGain();
                   micGain = audioCtx.createGain();
+                  hostMonitorGain = audioCtx.createGain();
                   streamDest = audioCtx.createMediaStreamDestination();
 
                   musicGain.gain.value = 1.0;
                   micGain.gain.value = 0.0;
+                  hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
 
                   playerNode.connect(musicGain);
-                  musicGain.connect(audioCtx.destination);
+                  musicGain.connect(hostMonitorGain);
+                  hostMonitorGain.connect(audioCtx.destination);
                   musicGain.connect(streamDest);
                   micGain.connect(streamDest);
 
@@ -525,6 +593,22 @@ jobs:
                   audioCtx.resume().catch(() => {});
                 }
               }
+
+              hostMuteBtn.onclick = () => {
+                hostMuted = !hostMuted;
+                ensureAudioGraph();
+                if (hostMonitorGain) {
+                  hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
+                }
+                player.muted = hostMuted;
+                if (hostMuted) {
+                  hostMuteBtn.classList.add("muted");
+                  hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>';
+                } else {
+                  hostMuteBtn.classList.remove("muted");
+                  hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i><span>Host Mute</span>';
+                }
+              };
 
               async function autoScanLocalSongs() {
                 playlistEl.innerHTML = `<div class="empty-msg">Loading songs...</div>`;
@@ -567,7 +651,15 @@ jobs:
                   const cover = document.createElement("div");
                   cover.className = "cover";
                   if (track.cover) {
-                    cover.style.backgroundImage = `url("${escapeAttr(track.cover)}")`;
+                    const img = document.createElement("img");
+                    img.src = track.cover;
+                    img.alt = track.title;
+                    img.loading = "lazy";
+                    img.onerror = () => {
+                      img.remove();
+                      cover.innerHTML = '<i class="fa-solid fa-music"></i>';
+                    };
+                    cover.appendChild(img);
                   } else {
                     cover.innerHTML = '<i class="fa-solid fa-music"></i>';
                   }
@@ -601,6 +693,15 @@ jobs:
               window.addEventListener("DOMContentLoaded", () => {
                 autoScanLocalSongs();
                 connectWS();
+              });
+
+              document.addEventListener("visibilitychange", () => {
+                if (audioCtx && audioCtx.state === "suspended") {
+                  audioCtx.resume().catch(() => {});
+                }
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) {
+                  connectWS();
+                }
               });
 
               function connectWS() {
@@ -953,9 +1054,13 @@ jobs:
           import android.content.ContentUris;
           import android.content.pm.PackageManager;
           import android.database.Cursor;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.media.MediaMetadataRetriever;
           import android.net.Uri;
           import android.os.Build;
           import android.provider.MediaStore;
+          import android.util.Base64;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.JSArray;
@@ -964,6 +1069,7 @@ jobs:
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.ByteArrayOutputStream;
           import java.util.ArrayList;
           import java.util.List;
 
@@ -1041,6 +1147,52 @@ jobs:
                       || t.contains("rec_");
               }
 
+              private String resolveCoverArt(ContentResolver resolver, long albumId, Uri contentUri, int decodedCount) {
+                  if (albumId > 0) {
+                      try {
+                          Cursor ac = resolver.query(
+                              MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+                              new String[]{MediaStore.Audio.Albums.ALBUM_ART},
+                              MediaStore.Audio.Albums._ID + "=?",
+                              new String[]{String.valueOf(albumId)},
+                              null
+                          );
+                          if (ac != null) {
+                              if (ac.moveToFirst()) {
+                                  int idx = ac.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                                  String artPath = idx >= 0 ? ac.getString(idx) : null;
+                                  if (artPath != null && !artPath.trim().isEmpty()) {
+                                      ac.close();
+                                      return Uri.fromFile(new java.io.File(artPath)).toString();
+                                  }
+                              }
+                              ac.close();
+                          }
+                      } catch (Exception ignored) {}
+                  }
+
+                  if (decodedCount < 25) {
+                      MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                      try {
+                          retriever.setDataSource(getContext(), contentUri);
+                          byte[] art = retriever.getEmbeddedPicture();
+                          if (art != null && art.length > 0) {
+                              Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
+                              if (bmp != null) {
+                                  Bitmap scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true);
+                                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                                  scaled.compress(Bitmap.CompressFormat.JPEG, 75, out);
+                                  return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                              }
+                          }
+                      } catch (Exception ignored) {
+                      } finally {
+                          try { retriever.release(); } catch (Exception ignored) {}
+                      }
+                  }
+                  return "";
+              }
+
               private void fetchSongs(PluginCall call) {
                   new Thread(() -> {
                       JSArray songList = new JSArray();
@@ -1071,6 +1223,8 @@ jobs:
                               int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
                               int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
 
+                              int decodedCovers = 0;
+
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
                                   String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
@@ -1099,9 +1253,10 @@ jobs:
                                   }
 
                                   Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
-                                  String albumArtUri = albumId > 0
-                                      ? ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId).toString()
-                                      : "";
+                                  String cover = resolveCoverArt(resolver, albumId, contentUri, decodedCovers);
+                                  if (!cover.isEmpty() && cover.startsWith("data:image")) {
+                                      decodedCovers++;
+                                  }
 
                                   String cleanTitle = (title != null && !title.trim().isEmpty())
                                       ? title.trim()
@@ -1118,7 +1273,7 @@ jobs:
                                   item.put("artist", cleanArtist);
                                   item.put("album", album != null ? album : "");
                                   item.put("url", contentUri.toString());
-                                  item.put("cover", albumArtUri);
+                                  item.put("cover", cover);
                                   songList.put(item);
                               }
                               cursor.close();
@@ -1178,6 +1333,7 @@ jobs:
                   String artist = intent != null && intent.hasExtra("artist") ? intent.getStringExtra("artist") : "Live Broadcast";
 
                   Intent openIntent = new Intent(this, MainActivity.class);
+                  openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                   PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
                   Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
@@ -1190,6 +1346,17 @@ jobs:
 
                   startForeground(101, n);
                   return START_STICKY;
+              }
+
+              @Override
+              public void onTaskRemoved(Intent rootIntent) {
+                  super.onTaskRemoved(rootIntent);
+                  Intent restart = new Intent(getApplicationContext(), LiveBroadcastService.class);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      getApplicationContext().startForegroundService(restart);
+                  } else {
+                      getApplicationContext().startService(restart);
+                  }
               }
 
               @Override
@@ -1235,6 +1402,11 @@ jobs:
                   registerPlugin(MusicScannerPlugin.class);
                   registerPlugin(LiveServiceControlPlugin.class);
                   super.onCreate(savedInstanceState);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  moveTaskToBack(true);
               }
 
               @Override
