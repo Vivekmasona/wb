@@ -250,6 +250,7 @@ jobs:
                 color: #888;
                 font-size: 0.9rem;
                 padding: 20px;
+                line-height: 1.5;
               }
 
               .song {
@@ -514,13 +515,13 @@ jobs:
 
                 try {
                   if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
-                    playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android build.</div>`;
+                    playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
                     return;
                   }
                   const res = await MusicScanner.scanAllSongs();
                   const list = Array.isArray(res?.songs) ? res.songs : [];
                   if (!list.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">No local songs found on device.</div>`;
+                    playlistEl.innerHTML = `<div class="empty-msg">No songs found (call recordings excluded). Tap rescan after adding songs.</div>`;
                     return;
                   }
                   tracksMeta = list.map((s, idx) => ({
@@ -533,7 +534,7 @@ jobs:
                   }));
                   renderPlaylist();
                 } catch (err) {
-                  playlistEl.innerHTML = `<div class="empty-msg">Storage scan failed. Tap rescan button.</div>`;
+                  playlistEl.innerHTML = `<div class="empty-msg">Allow Music & Audio permission in App Settings, then tap rescan.</div>`;
                 }
               }
 
@@ -941,79 +942,126 @@ jobs:
 
               @PluginMethod
               public void scanAllSongs(PluginCall call) {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                      if (getPermissionState("audio") != PermissionState.GRANTED) {
-                          requestPermissionForAlias("audio", call, "permissionCallback");
-                          return;
-                      }
+                  if (getPermissionState("audio") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("audio", call, "permissionCallback");
+                      return;
                   }
                   fetchSongs(call);
               }
 
               @PermissionCallback
               private void permissionCallback(PluginCall call) {
-                  fetchSongs(call);
+                  if (getPermissionState("audio") == PermissionState.GRANTED || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                      fetchSongs(call);
+                  } else {
+                      call.reject("Music & Audio permission denied");
+                  }
+              }
+
+              private boolean isCallRecording(String text) {
+                  if (text == null || text.isEmpty()) return false;
+                  String t = text.toLowerCase();
+                  return t.contains("call_rec")
+                      || t.contains("call recording")
+                      || t.contains("call_recording")
+                      || t.contains("record_call")
+                      || t.contains("sound_recorder/call_rec")
+                      || t.contains("recordings/call")
+                      || t.contains("whatsapp/media/whatsapp audio")
+                      || t.contains("whatsapp audio")
+                      || t.contains("ptt-")
+                      || t.contains("voicemail")
+                      || t.contains("cubeacr")
+                      || t.contains("/acr/")
+                      || t.contains("phone record");
               }
 
               private void fetchSongs(PluginCall call) {
                   new Thread(() -> {
                       JSArray songList = new JSArray();
-                      ContentResolver resolver = getContext().getContentResolver();
-                      Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                      String[] projection = {
-                          MediaStore.Audio.Media._ID,
-                          MediaStore.Audio.Media.TITLE,
-                          MediaStore.Audio.Media.ARTIST,
-                          MediaStore.Audio.Media.ALBUM,
-                          MediaStore.Audio.Media.DATA
-                      };
-                      String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
-                      String sortOrder = MediaStore.Audio.Media.DATE_ADDED + " DESC";
+                      try {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                          String[] projection = {
+                              MediaStore.Audio.Media._ID,
+                              MediaStore.Audio.Media.TITLE,
+                              MediaStore.Audio.Media.ARTIST,
+                              MediaStore.Audio.Media.ALBUM,
+                              MediaStore.Audio.Media.DISPLAY_NAME,
+                              MediaStore.Audio.Media.DURATION
+                          };
 
-                      Cursor cursor = resolver.query(uri, projection, selection, null, sortOrder);
-                      if (cursor != null) {
-                          while (cursor.moveToNext()) {
-                              long id = cursor.getLong(0);
-                              String title = cursor.getString(1);
-                              String artist = cursor.getString(2);
-                              String album = cursor.getString(3);
-                              String path = cursor.getString(4);
+                          String sortOrder = MediaStore.Audio.Media._ID + " DESC";
+                          Cursor cursor = resolver.query(uri, projection, null, null, sortOrder);
 
-                              if (path != null) {
-                                  String lower = path.toLowerCase();
-                                  if (lower.contains("call") || lower.contains("record") || lower.contains("voice")) {
+                          if (cursor != null) {
+                              int idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID);
+                              int titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE);
+                              int artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST);
+                              int albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM);
+                              int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
+                              int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
+
+                              while (cursor.moveToNext()) {
+                                  long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
+                                  String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
+                                  String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
+                                  String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
+                                  String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
+                                  long duration = durCol >= 0 ? cursor.getLong(durCol) : 0;
+
+                                  if (duration > 0 && duration < 15000) {
                                       continue;
                                   }
+
+                                  String combined = (title != null ? title : "") + " "
+                                      + (artist != null ? artist : "") + " "
+                                      + (album != null ? album : "") + " "
+                                      + (displayName != null ? displayName : "");
+
+                                  if (isCallRecording(combined)) {
+                                      continue;
+                                  }
+
+                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                                  String cleanTitle = (title != null && !title.trim().isEmpty())
+                                      ? title.trim()
+                                      : ((displayName != null && !displayName.trim().isEmpty())
+                                          ? displayName.replaceFirst("\\.[^.]+$", "")
+                                          : "Unknown Track");
+                                  String cleanArtist = (artist != null && !artist.trim().isEmpty() && !"<unknown>".equals(artist.trim()))
+                                      ? artist.trim()
+                                      : "Unknown Artist";
+
+                                  String coverBase64 = extractAlbumArtByUri(contentUri);
+
+                                  JSObject item = new JSObject();
+                                  item.put("id", String.valueOf(id));
+                                  item.put("title", cleanTitle);
+                                  item.put("artist", cleanArtist);
+                                  item.put("album", album != null ? album : "");
+                                  item.put("url", contentUri.toString());
+                                  item.put("cover", coverBase64);
+                                  songList.put(item);
                               }
-
-                              Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
-                              String coverBase64 = extractAlbumArt(path);
-
-                              JSObject item = new JSObject();
-                              item.put("id", String.valueOf(id));
-                              item.put("title", (title != null && !title.isEmpty()) ? title : "Unknown Track");
-                              item.put("artist", (artist != null && !artist.equals("<unknown>")) ? artist : "Unknown Artist");
-                              item.put("album", album != null ? album : "");
-                              item.put("url", contentUri.toString());
-                              item.put("cover", coverBase64);
-                              songList.put(item);
+                              cursor.close();
                           }
-                          cursor.close();
-                      }
 
-                      JSObject ret = new JSObject();
-                      ret.put("songs", songList);
-                      call.resolve(ret);
+                          JSObject ret = new JSObject();
+                          ret.put("songs", songList);
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Scan error: " + e.getMessage(), e);
+                      }
                   }).start();
               }
 
-              private String extractAlbumArt(String filePath) {
-                  if (filePath == null) return "";
+              private String extractAlbumArtByUri(Uri contentUri) {
                   MediaMetadataRetriever retriever = new MediaMetadataRetriever();
                   try {
-                      retriever.setDataSource(filePath);
+                      retriever.setDataSource(getContext(), contentUri);
                       byte[] art = retriever.getEmbeddedPicture();
-                      if (art != null) {
+                      if (art != null && art.length > 0) {
                           Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
                           if (bmp != null) {
                               Bitmap scaled = Bitmap.createScaledBitmap(bmp, 120, 120, true);
