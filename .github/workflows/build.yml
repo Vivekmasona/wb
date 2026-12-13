@@ -1027,7 +1027,7 @@ jobs:
                                   String cleanTitle = (title != null && !title.trim().isEmpty())
                                       ? title.trim()
                                       : ((displayName != null && !displayName.trim().isEmpty())
-                                          ? displayName.replaceFirst("\\.[^.]+$", "")
+                                          ? displayName.replaceFirst("\\\\.[^.]+$", "")
                                           : "Unknown Track");
                                   String cleanArtist = (artist != null && !artist.trim().isEmpty() && !"<unknown>".equals(artist.trim()))
                                       ? artist.trim()
