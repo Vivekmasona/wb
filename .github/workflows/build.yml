@@ -68,7 +68,7 @@ jobs:
             printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Bihar FM Host HTML (Auto Local Scan + Full Screen + Autoplay Next)
+      - name: Write Bihar FM Host HTML (Fast Scan + Big Square Cards + Autoplay Next)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -180,7 +180,7 @@ jobs:
                 top: 60px;
                 bottom: 70px;
                 left: 0;
-                width: 90px;
+                width: 86px;
                 background: #141414;
                 display: flex;
                 flex-direction: column;
@@ -195,8 +195,8 @@ jobs:
                 background: #1f1f1f;
                 border: none;
                 color: var(--text);
-                width: 54px;
-                height: 54px;
+                width: 52px;
+                height: 52px;
                 border-radius: 50%;
                 display: flex;
                 align-items: center;
@@ -214,7 +214,7 @@ jobs:
               .sidebar input[type="range"] {
                 writing-mode: bt-lr;
                 -webkit-appearance: slider-vertical;
-                height: 92px;
+                height: 90px;
                 width: 6px;
                 accent-color: var(--accent);
               }
@@ -223,24 +223,24 @@ jobs:
                 background: #1b1b1b;
                 border: none;
                 color: #ddd;
-                padding: 6px 8px;
+                padding: 6px 6px;
                 border-radius: 8px;
-                width: 72px;
-                font-size: 0.8rem;
+                width: 70px;
+                font-size: 0.78rem;
               }
 
               main {
                 position: absolute;
                 top: 60px;
                 bottom: 70px;
-                left: 90px;
+                left: 86px;
                 right: 0;
                 overflow-y: auto;
                 overflow-x: hidden;
                 padding: 12px;
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 10px;
                 scroll-behavior: smooth;
               }
 
@@ -256,44 +256,59 @@ jobs:
               .song {
                 display: flex;
                 align-items: center;
-                gap: 10px;
-                background: #161616;
-                padding: 8px 10px;
-                border-radius: 8px;
-                transition: all 0.18s;
+                gap: 14px;
+                background: #141414;
+                border: 1px solid #222;
+                padding: 10px 12px;
+                border-radius: 12px;
+                transition: all 0.16s ease;
                 overflow: hidden;
                 cursor: pointer;
+                min-height: 84px;
               }
 
               .song:hover {
                 transform: translateY(-2px);
-                background: #1f1f1f;
+                background: #1c1c1c;
+                border-color: #333;
               }
 
               .cover {
-                width: 48px;
-                height: 48px;
-                border-radius: 6px;
-                background: #222 center/cover no-repeat;
+                width: 64px;
+                height: 64px;
+                aspect-ratio: 1 / 1;
+                border-radius: 10px;
+                background: #202020 center/cover no-repeat;
+                border: 1px solid #2b2b2b;
                 flex-shrink: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #666;
+                font-size: 22px;
               }
 
               .meta {
                 flex: 1;
                 min-width: 0;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4px;
               }
 
               .title {
-                font-weight: 600;
-                font-size: 0.95rem;
+                font-weight: 700;
+                font-size: 1rem;
+                color: #f5f5f5;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
               }
 
               .artist {
-                font-size: 0.82rem;
-                color: #aaa;
+                font-size: 0.84rem;
+                color: #a8a8a8;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -302,9 +317,11 @@ jobs:
               .live-badge {
                 background: var(--accent);
                 color: #fff;
-                padding: 4px 8px;
-                border-radius: 6px;
-                font-size: 0.75rem;
+                padding: 5px 9px;
+                border-radius: 7px;
+                font-size: 0.72rem;
+                font-weight: 700;
+                letter-spacing: 0.5px;
                 animation: badgePulse 1.2s infinite;
                 flex-shrink: 0;
               }
@@ -315,8 +332,9 @@ jobs:
               }
 
               .song.active {
-                border-left: 3px solid var(--accent);
-                background: #1b1b1b;
+                border-left: 4px solid var(--accent);
+                border-color: rgba(255, 43, 43, 0.55);
+                background: #191414;
               }
 
               footer {
@@ -400,6 +418,7 @@ jobs:
               @media (max-width: 600px) {
                 .sidebar { width: 70px; }
                 main { left: 70px; }
+                .cover { width: 58px; height: 58px; }
                 .live-btn { width: 70px; height: 70px; }
                 .sidebar button { width: 48px; height: 48px; }
               }
@@ -431,7 +450,7 @@ jobs:
             </div>
 
             <main id="playlist">
-              <div class="empty-msg">Scanning device songs & ID3 tags...</div>
+              <div class="empty-msg">Loading local songs...</div>
             </main>
 
             <footer>
@@ -445,7 +464,6 @@ jobs:
 
             <script>
               const WS_URL = "wss://fmconnector.onrender.com";
-              const DEFAULT_COVER = "https://cdn-icons-png.flaticon.com/512/727/727245.png";
               const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
 
               const statusDot = document.getElementById("statusDot");
@@ -509,7 +527,7 @@ jobs:
               }
 
               async function autoScanLocalSongs() {
-                playlistEl.innerHTML = `<div class="empty-msg">Scanning device songs & ID3 tags...</div>`;
+                playlistEl.innerHTML = `<div class="empty-msg">Loading songs...</div>`;
                 tracksMeta = [];
                 currentIndex = -1;
 
@@ -521,7 +539,7 @@ jobs:
                   const res = await MusicScanner.scanAllSongs();
                   const list = Array.isArray(res?.songs) ? res.songs : [];
                   if (!list.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">No songs found (call recordings excluded). Tap rescan after adding songs.</div>`;
+                    playlistEl.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
                     return;
                   }
                   tracksMeta = list.map((s, idx) => ({
@@ -530,31 +548,52 @@ jobs:
                     artist: s.artist || "Unknown Artist",
                     album: s.album || "",
                     url: s.url,
-                    cover: s.cover || DEFAULT_COVER
+                    cover: s.cover || ""
                   }));
                   renderPlaylist();
                 } catch (err) {
-                  const msg = err?.message || "Tap rescan button to grant Music & Audio access.";
+                  const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
                   playlistEl.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
                 }
               }
 
               function renderPlaylist() {
-                playlistEl.innerHTML = "";
+                const frag = document.createDocumentFragment();
                 tracksMeta.forEach((track, idx) => {
                   const item = document.createElement("div");
                   item.className = "song" + (idx === currentIndex ? " active" : "");
                   item.dataset.index = idx;
-                  item.innerHTML = `
-                    <div class="cover" style="background-image:url('${escapeAttr(track.cover || DEFAULT_COVER)}')"></div>
-                    <div class="meta">
-                      <div class="title">${escapeHtml(track.title)}</div>
-                      <div class="artist">${escapeHtml(track.artist)}</div>
-                    </div>
-                  `;
+
+                  const cover = document.createElement("div");
+                  cover.className = "cover";
+                  if (track.cover) {
+                    cover.style.backgroundImage = `url("${escapeAttr(track.cover)}")`;
+                  } else {
+                    cover.innerHTML = '<i class="fa-solid fa-music"></i>';
+                  }
+
+                  const meta = document.createElement("div");
+                  meta.className = "meta";
+
+                  const title = document.createElement("div");
+                  title.className = "title";
+                  title.textContent = track.title;
+
+                  const artist = document.createElement("div");
+                  artist.className = "artist";
+                  artist.textContent = track.artist;
+
+                  meta.appendChild(title);
+                  meta.appendChild(artist);
+                  item.appendChild(cover);
+                  item.appendChild(meta);
+
                   item.addEventListener("click", () => playSong(idx));
-                  playlistEl.appendChild(item);
+                  frag.appendChild(item);
                 });
+
+                playlistEl.innerHTML = "";
+                playlistEl.appendChild(frag);
                 if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
 
@@ -914,13 +953,9 @@ jobs:
           import android.content.ContentUris;
           import android.content.pm.PackageManager;
           import android.database.Cursor;
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapFactory;
-          import android.media.MediaMetadataRetriever;
           import android.net.Uri;
           import android.os.Build;
           import android.provider.MediaStore;
-          import android.util.Base64;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.JSArray;
@@ -929,7 +964,6 @@ jobs:
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
-          import java.io.ByteArrayOutputStream;
           import java.util.ArrayList;
           import java.util.List;
 
@@ -986,22 +1020,25 @@ jobs:
                   activeInstance.fetchSongs(call);
               }
 
-              private boolean isCallRecording(String text) {
+              private boolean isRecordingOrNonSong(String text) {
                   if (text == null || text.isEmpty()) return false;
                   String t = text.toLowerCase();
                   return t.contains("call_rec")
                       || t.contains("call recording")
                       || t.contains("call_recording")
                       || t.contains("record_call")
-                      || t.contains("sound_recorder/call_rec")
-                      || t.contains("recordings/call")
-                      || t.contains("whatsapp/media/whatsapp audio")
-                      || t.contains("whatsapp audio")
+                      || t.contains("recording")
+                      || t.contains("recordings")
+                      || t.contains("sound_recorder")
+                      || t.contains("voicerecorder")
+                      || t.contains("voice recorder")
+                      || t.contains("whatsapp")
                       || t.contains("ptt-")
                       || t.contains("voicemail")
                       || t.contains("cubeacr")
                       || t.contains("/acr/")
-                      || t.contains("phone record");
+                      || t.contains("phone record")
+                      || t.contains("rec_");
               }
 
               private void fetchSongs(PluginCall call) {
@@ -1015,8 +1052,10 @@ jobs:
                               MediaStore.Audio.Media.TITLE,
                               MediaStore.Audio.Media.ARTIST,
                               MediaStore.Audio.Media.ALBUM,
+                              MediaStore.Audio.Media.ALBUM_ID,
                               MediaStore.Audio.Media.DISPLAY_NAME,
-                              MediaStore.Audio.Media.DURATION
+                              MediaStore.Audio.Media.DURATION,
+                              MediaStore.Audio.Media.IS_MUSIC
                           };
 
                           String sortOrder = MediaStore.Audio.Media._ID + " DESC";
@@ -1027,18 +1066,26 @@ jobs:
                               int titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE);
                               int artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST);
                               int albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM);
+                              int albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
                               int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
                               int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
+                              int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
 
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
                                   String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
                                   String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
                                   String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
+                                  long albumId = albumIdCol >= 0 ? cursor.getLong(albumIdCol) : 0;
                                   String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
                                   long duration = durCol >= 0 ? cursor.getLong(durCol) : 0;
+                                  int isMusic = musicCol >= 0 ? cursor.getInt(musicCol) : 1;
 
-                                  if (duration > 0 && duration < 15000) {
+                                  if (isMusic == 0) {
+                                      continue;
+                                  }
+
+                                  if (duration > 0 && duration < 20000) {
                                       continue;
                                   }
 
@@ -1047,11 +1094,15 @@ jobs:
                                       + (album != null ? album : "") + " "
                                       + (displayName != null ? displayName : "");
 
-                                  if (isCallRecording(combined)) {
+                                  if (isRecordingOrNonSong(combined)) {
                                       continue;
                                   }
 
                                   Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                                  String albumArtUri = albumId > 0
+                                      ? ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId).toString()
+                                      : "";
+
                                   String cleanTitle = (title != null && !title.trim().isEmpty())
                                       ? title.trim()
                                       : ((displayName != null && !displayName.trim().isEmpty())
@@ -1061,15 +1112,13 @@ jobs:
                                       ? artist.trim()
                                       : "Unknown Artist";
 
-                                  String coverBase64 = extractAlbumArtByUri(contentUri);
-
                                   JSObject item = new JSObject();
                                   item.put("id", String.valueOf(id));
                                   item.put("title", cleanTitle);
                                   item.put("artist", cleanArtist);
                                   item.put("album", album != null ? album : "");
                                   item.put("url", contentUri.toString());
-                                  item.put("cover", coverBase64);
+                                  item.put("cover", albumArtUri);
                                   songList.put(item);
                               }
                               cursor.close();
@@ -1082,27 +1131,6 @@ jobs:
                           call.reject("Allow Music & Audio permission in App Settings, then tap rescan.");
                       }
                   }).start();
-              }
-
-              private String extractAlbumArtByUri(Uri contentUri) {
-                  MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                  try {
-                      retriever.setDataSource(getContext(), contentUri);
-                      byte[] art = retriever.getEmbeddedPicture();
-                      if (art != null && art.length > 0) {
-                          Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
-                          if (bmp != null) {
-                              Bitmap scaled = Bitmap.createScaledBitmap(bmp, 120, 120, true);
-                              ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                              scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos);
-                              return "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                          }
-                      }
-                  } catch (Exception ignored) {
-                  } finally {
-                      try { retriever.release(); } catch (Exception ignored) {}
-                  }
-                  return "";
               }
           }
           EOF
