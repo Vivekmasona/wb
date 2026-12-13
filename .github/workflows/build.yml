@@ -1,1839 +1,1170 @@
-name: Build Vidofy 4-Widget Audio Player APK
+name: Build Bihar FM Studio APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ main, master ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  build:
+  build-android-apk:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
-          cache: 'gradle'
+          distribution: "temurin"
+          java-version: "17"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          api-level: 34
-          build-tools: 34.0.0
 
-      - name: Scaffold full Android project with 4 Widgets & Player
+      - name: Initialize or Install Capacitor Project
         run: |
-          mkdir -p app/src/main/java/com/vidofy/audio
-          mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/drawable
-          mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/xml
+          if [ ! -f package.json ]; then
+            npm init -y
+            npm install @capacitor/core @capacitor/cli @capacitor/android
+            npx cap init "Bihar FM Studio" "com.biharfm.studio" --web-dir="dist"
+            npx cap add android
+          else
+            npm install
+            if [ ! -d android ]; then
+              npx cap add android
+            fi
+          fi
 
-          cat << 'EOF' > settings.gradle
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "VidofyFourWidgetsPlayer"
-          include ':app'
-          EOF
-
-          cat << 'EOF' > build.gradle
-          plugins {
-              id 'com.android.application' version '8.2.2' apply false
-          }
-          EOF
-
-          cat << 'EOF' > gradle.properties
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          android.enableR8.fullMode=false
-          EOF
-
-          cat << 'EOF' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-          }
-
-          android {
-              namespace 'com.vidofy.audio'
-              compileSdk 34
-
-              defaultConfig {
-                  applicationId "com.vidofy.audio"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 4
-                  versionName "4.0.0"
+      - name: Write Bihar FM Host HTML (Auto Local Scan + Full Screen + Autoplay Next)
+        run: |
+          mkdir -p dist
+          cat << 'EOF' > dist/index.html
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+            <title>Bihar FM Studio</title>
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
+            <style>
+              :root {
+                --bg: #0a0a0a;
+                --accent: #ff2b2b;
+                --text: #f1f1f1;
+                --green: #00ff80;
+                --red: #ff4040;
               }
 
-              buildTypes {
-                  release {
-                      minifyEnabled true
-                      shrinkResources false
-                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+              * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+                user-select: none;
+                -webkit-user-drag: none;
+              }
+
+              html, body {
+                height: 100%;
+                width: 100%;
+                overflow: hidden;
+                background: var(--bg);
+                color: var(--text);
+                font-family: "Poppins", sans-serif;
+                touch-action: manipulation;
+              }
+
+              header {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 60px;
+                background: #111;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 14px;
+                z-index: 20;
+                box-shadow: 0 2px 10px #000;
+                font-weight: 700;
+                color: var(--accent);
+                font-size: 1.05rem;
+                letter-spacing: 0.5px;
+              }
+
+              .header-right {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                font-size: 0.85rem;
+                font-weight: 500;
+              }
+
+              #quality {
+                background: rgba(255,255,255,0.05);
+                border: 1px solid #222;
+                color: #eee;
+                padding: 5px 8px;
+                border-radius: 6px;
+                min-width: 86px;
+                text-align: center;
+              }
+
+              #listeners {
+                color: #ddd;
+                font-weight: 500;
+              }
+
+              #statusDot {
+                width: 14px;
+                height: 14px;
+                border-radius: 50%;
+                background: var(--red);
+                box-shadow: 0 0 10px var(--red);
+                position: relative;
+                flex-shrink: 0;
+              }
+
+              #statusDot.loading::after {
+                content: "";
+                position: absolute;
+                top: -5px;
+                left: -5px;
+                width: 24px;
+                height: 24px;
+                border: 2px solid rgba(255, 255, 255, 0.15);
+                border-top-color: var(--accent);
+                border-radius: 50%;
+                animation: spin 1s linear infinite;
+              }
+
+              @keyframes spin {
+                100% { transform: rotate(360deg); }
+              }
+
+              .sidebar {
+                position: fixed;
+                top: 60px;
+                bottom: 70px;
+                left: 0;
+                width: 90px;
+                background: #141414;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-evenly;
+                padding: 10px 0;
+                box-shadow: inset -1px 0 10px #000;
+                z-index: 15;
+              }
+
+              .sidebar button {
+                background: #1f1f1f;
+                border: none;
+                color: var(--text);
+                width: 54px;
+                height: 54px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 18px;
+                cursor: pointer;
+                transition: 0.2s;
+              }
+
+              .sidebar button:hover {
+                background: var(--accent);
+                color: #000;
+              }
+
+              .sidebar input[type="range"] {
+                writing-mode: bt-lr;
+                -webkit-appearance: slider-vertical;
+                height: 92px;
+                width: 6px;
+                accent-color: var(--accent);
+              }
+
+              .sidebar select {
+                background: #1b1b1b;
+                border: none;
+                color: #ddd;
+                padding: 6px 8px;
+                border-radius: 8px;
+                width: 72px;
+                font-size: 0.8rem;
+              }
+
+              main {
+                position: absolute;
+                top: 60px;
+                bottom: 70px;
+                left: 90px;
+                right: 0;
+                overflow-y: auto;
+                overflow-x: hidden;
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                scroll-behavior: smooth;
+              }
+
+              .empty-msg {
+                margin: auto;
+                text-align: center;
+                color: #888;
+                font-size: 0.9rem;
+                padding: 20px;
+              }
+
+              .song {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                background: #161616;
+                padding: 8px 10px;
+                border-radius: 8px;
+                transition: all 0.18s;
+                overflow: hidden;
+                cursor: pointer;
+              }
+
+              .song:hover {
+                transform: translateY(-2px);
+                background: #1f1f1f;
+              }
+
+              .cover {
+                width: 48px;
+                height: 48px;
+                border-radius: 6px;
+                background: #222 center/cover no-repeat;
+                flex-shrink: 0;
+              }
+
+              .meta {
+                flex: 1;
+                min-width: 0;
+              }
+
+              .title {
+                font-weight: 600;
+                font-size: 0.95rem;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+
+              .artist {
+                font-size: 0.82rem;
+                color: #aaa;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+
+              .live-badge {
+                background: var(--accent);
+                color: #fff;
+                padding: 4px 8px;
+                border-radius: 6px;
+                font-size: 0.75rem;
+                animation: badgePulse 1.2s infinite;
+                flex-shrink: 0;
+              }
+
+              @keyframes badgePulse {
+                0%, 100% { opacity: 1 }
+                50% { opacity: 0.45 }
+              }
+
+              .song.active {
+                border-left: 3px solid var(--accent);
+                background: #1b1b1b;
+              }
+
+              footer {
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                width: 100%;
+                height: 70px;
+                background: #111;
+                display: flex;
+                align-items: center;
+                justify-content: space-around;
+                z-index: 20;
+                box-shadow: 0 -2px 10px #000;
+              }
+
+              .icon-btn {
+                background: #1a1a1a;
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--text);
+                cursor: pointer;
+                font-size: 18px;
+                transition: 0.2s;
+                border: none;
+              }
+
+              .icon-btn:hover {
+                background: var(--accent);
+                color: #000;
+              }
+
+              .live-btn {
+                background: #444;
+                width: 78px;
+                height: 78px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #fff;
+                font-size: 20px;
+                position: relative;
+                cursor: pointer;
+                transition: 0.3s;
+                border: none;
+              }
+
+              .live-btn.active {
+                background: var(--accent);
+                box-shadow: 0 0 18px rgba(255, 43, 43, 0.7);
+              }
+
+              .live-btn.active::before {
+                content: "";
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                border-radius: 50%;
+                background: rgba(255, 43, 43, 0.35);
+                animation: ripple 1.6s infinite;
+              }
+
+              @keyframes ripple {
+                0% { transform: scale(1); opacity: 1 }
+                100% { transform: scale(2); opacity: 0 }
+              }
+
+              ::-webkit-scrollbar {
+                width: 6px;
+              }
+              ::-webkit-scrollbar-thumb {
+                background: #333;
+                border-radius: 10px;
+              }
+
+              @media (max-width: 600px) {
+                .sidebar { width: 70px; }
+                main { left: 70px; }
+                .live-btn { width: 70px; height: 70px; }
+                .sidebar button { width: 48px; height: 48px; }
+              }
+            </style>
+          </head>
+          <body>
+            <header>
+              Bihar FM Studio
+              <div class="header-right">
+                <div id="quality">Quality: 64 kbps</div>
+                <div id="listeners">Listeners: 0</div>
+                <div id="statusDot"></div>
+              </div>
+            </header>
+
+            <div class="sidebar">
+              <button id="prevBtn" title="Previous"><i class="fa-solid fa-backward"></i></button>
+              <button id="playPause" title="Play/Pause"><i class="fa-solid fa-play"></i></button>
+              <button id="nextBtn" title="Next"><i class="fa-solid fa-forward"></i></button>
+              <input id="seek" type="range" min="0" max="100" value="0" title="Seek" />
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" title="Volume" />
+              <input id="speed" type="range" min="0.5" max="2" step="0.1" value="1" title="Speed" />
+              <select id="qualitySel" title="Audio Quality">
+                <option value="32000">Low</option>
+                <option value="64000" selected>Medium</option>
+                <option value="128000">High</option>
+                <option value="192000">Ultra</option>
+              </select>
+            </div>
+
+            <main id="playlist">
+              <div class="empty-msg">Scanning device songs & ID3 tags...</div>
+            </main>
+
+            <footer>
+              <button id="rescanBtn" class="icon-btn" title="Rescan Local Songs"><i class="fa-solid fa-folder-open"></i></button>
+              <button id="goLive" class="live-btn" title="Go Live"><i class="fa-solid fa-broadcast-tower"></i></button>
+              <button id="micBtn" class="icon-btn" title="Mic"><i class="fa-solid fa-microphone"></i></button>
+              <button id="reconnectBtn" class="icon-btn" title="Reconnect"><i class="fa-solid fa-rotate-right"></i></button>
+            </footer>
+
+            <audio id="player" crossorigin="anonymous"></audio>
+
+            <script>
+              const WS_URL = "wss://fmconnector.onrender.com";
+              const DEFAULT_COVER = "https://cdn-icons-png.flaticon.com/512/727/727245.png";
+              const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
+
+              const statusDot = document.getElementById("statusDot");
+              const listenersEl = document.getElementById("listeners");
+              const qualityDisplay = document.getElementById("quality");
+              const qualitySel = document.getElementById("qualitySel");
+              const rescanBtn = document.getElementById("rescanBtn");
+              const playlistEl = document.getElementById("playlist");
+              const prevBtn = document.getElementById("prevBtn");
+              const playPauseBtn = document.getElementById("playPause");
+              const nextBtn = document.getElementById("nextBtn");
+              const seek = document.getElementById("seek");
+              const volume = document.getElementById("volume");
+              const speed = document.getElementById("speed");
+              const goLiveBtn = document.getElementById("goLive");
+              const micBtn = document.getElementById("micBtn");
+              const reconnectBtn = document.getElementById("reconnectBtn");
+              const player = document.getElementById("player");
+
+              let ws = null;
+              let pcs = new Map();
+              let tracksMeta = [];
+              let currentIndex = -1;
+              let isLiveActive = false;
+              let localStream = null;
+              let currentTrack = null;
+              let micStream = null;
+              let micEnabled = false;
+              let peerCount = 0;
+              let currentBitrate = parseInt(qualitySel.value, 10) || 64000;
+
+              let audioCtx = null;
+              let playerNode = null;
+              let musicGain = null;
+              let micGain = null;
+              let streamDest = null;
+
+              function ensureAudioGraph() {
+                if (!audioCtx) {
+                  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                  audioCtx = new AudioContextClass();
+                  playerNode = audioCtx.createMediaElementSource(player);
+                  musicGain = audioCtx.createGain();
+                  micGain = audioCtx.createGain();
+                  streamDest = audioCtx.createMediaStreamDestination();
+
+                  musicGain.gain.value = 1.0;
+                  micGain.gain.value = 0.0;
+
+                  playerNode.connect(musicGain);
+                  musicGain.connect(audioCtx.destination);
+                  musicGain.connect(streamDest);
+                  micGain.connect(streamDest);
+
+                  localStream = streamDest.stream;
+                  currentTrack = localStream.getAudioTracks()[0] || null;
+                }
+                if (audioCtx.state === "suspended") {
+                  audioCtx.resume().catch(() => {});
+                }
+              }
+
+              async function autoScanLocalSongs() {
+                playlistEl.innerHTML = `<div class="empty-msg">Scanning device songs & ID3 tags...</div>`;
+                tracksMeta = [];
+                currentIndex = -1;
+
+                try {
+                  if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
+                    playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android build.</div>`;
+                    return;
                   }
-                  debug {
-                      minifyEnabled false
+                  const res = await MusicScanner.scanAllSongs();
+                  const list = Array.isArray(res?.songs) ? res.songs : [];
+                  if (!list.length) {
+                    playlistEl.innerHTML = `<div class="empty-msg">No local songs found on device.</div>`;
+                    return;
                   }
+                  tracksMeta = list.map((s, idx) => ({
+                    id: s.id || String(idx),
+                    title: s.title || "Unknown Track",
+                    artist: s.artist || "Unknown Artist",
+                    album: s.album || "",
+                    url: s.url,
+                    cover: s.cover || DEFAULT_COVER
+                  }));
+                  renderPlaylist();
+                } catch (err) {
+                  playlistEl.innerHTML = `<div class="empty-msg">Storage scan failed. Tap rescan button.</div>`;
+                }
               }
 
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-
-          dependencies {
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'androidx.recyclerview:recyclerview:1.3.2'
-              implementation 'com.google.android.material:material:1.11.0'
-              implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
-          }
-          EOF
-
-          cat << 'EOF' > app/proguard-rules.pro
-          -keep class com.vidofy.audio.** { *; }
-          -dontwarn android.appwidget.**
-          EOF
-
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-              <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-
-              <application
-                  android:allowBackup="true"
-                  android:label="Vidofy Player"
-                  android:theme="@style/Theme.VidofyTransparent">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:theme="@style/Theme.VidofyTransparent">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-
-                  <service
-                      android:name=".PlaybackService"
-                      android:exported="false"
-                      android:foregroundServiceType="mediaPlayback" />
-
-                  <!-- Widget 1: Queue & Controls Widget -->
-                  <receiver
-                      android:name=".AudioWidgetProvider"
-                      android:exported="true"
-                      android:label="Vidofy Queue Widget">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/audio_widget_info" />
-                  </receiver>
-
-                  <!-- Widget 2: Compact Mini Bar Widget -->
-                  <receiver
-                      android:name=".CompactMiniWidgetProvider"
-                      android:exported="true"
-                      android:label="Vidofy Mini Bar">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/mini_widget_info" />
-                  </receiver>
-
-                  <!-- Widget 3: Source Switcher (Offline / Online) Widget -->
-                  <receiver
-                      android:name=".SourceSwitchWidgetProvider"
-                      android:exported="true"
-                      android:label="Vidofy Source Switcher">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/source_widget_info" />
-                  </receiver>
-
-                  <!-- Widget 4: Stylish Card Showcase Widget (Repeat / Prev / Play / Next / Shuffle) -->
-                  <receiver
-                      android:name=".ShowcaseCardWidgetProvider"
-                      android:exported="true"
-                      android:label="Vidofy Showcase Card">
-                      <intent-filter>
-                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.appwidget.provider"
-                          android:resource="@xml/showcase_widget_info" />
-                  </receiver>
-              </application>
-          </manifest>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/values/styles.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="Theme.VidofyTransparent" parent="Theme.Material3.Dark.NoActionBar">
-                  <item name="android:windowBackground">@android:color/transparent</item>
-                  <item name="android:colorBackgroundCacheHint">@null</item>
-                  <item name="android:windowIsTranslucent">true</item>
-                  <item name="android:windowTranslucentStatus">false</item>
-                  <item name="android:statusBarColor">@android:color/transparent</item>
-                  <item name="android:navigationBarColor">@android:color/transparent</item>
-                  <item name="android:windowLightStatusBar">false</item>
-                  <item name="colorPrimary">#2db8da</item>
-                  <item name="colorSecondary">#2db8da</item>
-              </style>
-          </resources>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/bg_cyan_btn.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#2db8da" />
-              <corners android:radius="10dp" />
-          </shape>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/bg_dark_panel.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#CC0B0F14" />
-              <corners android:radius="16dp" />
-              <stroke android:width="1dp" android:color="#442db8da" />
-          </shape>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/bg_search_box.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#1AFFFFFF" />
-              <corners android:radius="10dp" />
-              <stroke android:width="1dp" android:color="#552db8da" />
-          </shape>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/bg_showcase_banner.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <gradient
-                  android:angle="315"
-                  android:startColor="#0D2736"
-                  android:centerColor="#174A63"
-                  android:endColor="#2db8da" />
-              <corners android:radius="16dp" />
-              <stroke android:width="1dp" android:color="#882db8da" />
-          </shape>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/bg_showcase_card.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#F2101822" />
-              <corners android:radius="20dp" />
-              <stroke android:width="2dp" android:color="#2db8da" />
-          </shape>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/xml/audio_widget_info.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:initialLayout="@layout/widget_audio_queue"
-              android:minHeight="110dp"
-              android:minResizeHeight="90dp"
-              android:minResizeWidth="220dp"
-              android:minWidth="260dp"
-              android:resizeMode="horizontal|vertical"
-              android:updatePeriodMillis="0"
-              android:widgetCategory="home_screen" />
-          EOF
-
-          cat << 'EOF' > app/src/main/res/xml/mini_widget_info.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:initialLayout="@layout/widget_mini_bar"
-              android:minHeight="64dp"
-              android:minResizeHeight="56dp"
-              android:minResizeWidth="200dp"
-              android:minWidth="250dp"
-              android:resizeMode="horizontal"
-              android:updatePeriodMillis="0"
-              android:widgetCategory="home_screen" />
-          EOF
-
-          cat << 'EOF' > app/src/main/res/xml/source_widget_info.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:initialLayout="@layout/widget_source_switch"
-              android:minHeight="96dp"
-              android:minResizeHeight="84dp"
-              android:minResizeWidth="210dp"
-              android:minWidth="250dp"
-              android:resizeMode="horizontal|vertical"
-              android:updatePeriodMillis="0"
-              android:widgetCategory="home_screen" />
-          EOF
-
-          cat << 'EOF' > app/src/main/res/xml/showcase_widget_info.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:initialLayout="@layout/widget_showcase_card"
-              android:minHeight="170dp"
-              android:minResizeHeight="150dp"
-              android:minResizeWidth="250dp"
-              android:minWidth="290dp"
-              android:resizeMode="horizontal|vertical"
-              android:updatePeriodMillis="0"
-              android:widgetCategory="home_screen" />
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/widget_audio_queue.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:background="@drawable/bg_dark_panel"
-              android:orientation="vertical"
-              android:padding="12dp">
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-
-                  <TextView
-                      android:id="@+id/widget_q_count"
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:text="Q: 0"
-                      android:textColor="#2db8da"
-                      android:textSize="14sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/widget_btn_open_list"
-                      android:layout_width="wrap_content"
-                      android:layout_height="36dp"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:paddingHorizontal="12dp"
-                      android:text="LIST"
-                      android:textColor="#061014"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-
-              <TextView
-                  android:id="@+id/widget_now_playing"
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="6dp"
-                  android:ellipsize="marquee"
-                  android:singleLine="true"
-                  android:text="Ready — Select Offline or Online Song"
-                  android:textColor="#FFFFFF"
-                  android:textSize="13sp" />
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="8dp"
-                  android:gravity="center"
-                  android:orientation="horizontal">
-
-                  <Button
-                      android:id="@+id/widget_btn_prev"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginEnd="6dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="PREV"
-                      android:textColor="#061014"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/widget_btn_toggle"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginHorizontal="4dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="PLAY/PAUSE"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/widget_btn_next"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginStart="6dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="NEXT"
-                      android:textColor="#061014"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/widget_mini_bar.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:background="@drawable/bg_dark_panel"
-              android:gravity="center_vertical"
-              android:orientation="horizontal"
-              android:padding="10dp">
-
-              <TextView
-                  android:id="@+id/mini_title"
-                  android:layout_width="0dp"
-                  android:layout_height="wrap_content"
-                  android:layout_marginEnd="8dp"
-                  android:layout_weight="1"
-                  android:ellipsize="end"
-                  android:singleLine="true"
-                  android:text="Vidofy Mini"
-                  android:textColor="#FFFFFF"
-                  android:textSize="13sp"
-                  android:textStyle="bold" />
-
-              <Button
-                  android:id="@+id/mini_btn_toggle"
-                  android:layout_width="wrap_content"
-                  android:layout_height="34dp"
-                  android:layout_marginEnd="6dp"
-                  android:background="@drawable/bg_cyan_btn"
-                  android:paddingHorizontal="10dp"
-                  android:text="PLAY"
-                  android:textColor="#061014"
-                  android:textSize="11sp"
-                  android:textStyle="bold" />
-
-              <Button
-                  android:id="@+id/mini_btn_next"
-                  android:layout_width="wrap_content"
-                  android:layout_height="34dp"
-                  android:background="@drawable/bg_cyan_btn"
-                  android:paddingHorizontal="10dp"
-                  android:text="NEXT"
-                  android:textColor="#061014"
-                  android:textSize="11sp"
-                  android:textStyle="bold" />
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/widget_source_switch.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:background="@drawable/bg_dark_panel"
-              android:orientation="vertical"
-              android:padding="10dp">
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-
-                  <TextView
-                      android:id="@+id/src_mode_label"
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:text="MODE: OFFLINE • Q: 0"
-                      android:textColor="#2db8da"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/src_btn_list"
-                      android:layout_width="wrap_content"
-                      android:layout_height="32dp"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:paddingHorizontal="10dp"
-                      android:text="LIST"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="8dp"
-                  android:orientation="horizontal">
-
-                  <Button
-                      android:id="@+id/src_btn_offline"
-                      android:layout_width="0dp"
-                      android:layout_height="34dp"
-                      android:layout_marginEnd="6dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="OFFLINE"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/src_btn_online"
-                      android:layout_width="0dp"
-                      android:layout_height="34dp"
-                      android:layout_marginStart="6dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="ONLINE"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/widget_showcase_card.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:background="@drawable/bg_showcase_card"
-              android:orientation="vertical"
-              android:padding="12dp">
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="82dp"
-                  android:background="@drawable/bg_showcase_banner"
-                  android:gravity="bottom"
-                  android:orientation="vertical"
-                  android:padding="10dp">
-
-                  <TextView
-                      android:id="@+id/showcase_track_title"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:ellipsize="end"
-                      android:singleLine="true"
-                      android:text="Myfever - Golden (Acoustic)"
-                      android:textColor="#FFFFFF"
-                      android:textSize="15sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/showcase_track_meta"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:ellipsize="end"
-                      android:singleLine="true"
-                      android:text="Vidofy Studio • Q: 0"
-                      android:textColor="#DDF6FC"
-                      android:textSize="11sp" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="10dp"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-
-                  <Button
-                      android:id="@+id/sc_btn_repeat"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginEnd="4dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="RPT"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/sc_btn_prev"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginHorizontal="3dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="PREV"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/sc_btn_play"
-                      android:layout_width="0dp"
-                      android:layout_height="38dp"
-                      android:layout_marginHorizontal="4dp"
-                      android:layout_weight="1.2"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="PLAY"
-                      android:textColor="#061014"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/sc_btn_next"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginHorizontal="3dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="NEXT"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/sc_btn_shuffle"
-                      android:layout_width="0dp"
-                      android:layout_height="36dp"
-                      android:layout_marginStart="4dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="SHF"
-                      android:textColor="#061014"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/item_song_row.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:layout_marginBottom="6dp"
-              android:gravity="center_vertical"
-              android:orientation="horizontal"
-              android:paddingVertical="4dp">
-
-              <TextView
-                  android:id="@+id/tv_song_meta"
-                  android:layout_width="0dp"
-                  android:layout_height="wrap_content"
-                  android:layout_marginEnd="8dp"
-                  android:layout_weight="1"
-                  android:ellipsize="end"
-                  android:maxLines="2"
-                  android:text="Song Title"
-                  android:textColor="#F4F8FA"
-                  android:textSize="14sp" />
-
-              <Button
-                  android:id="@+id/btn_play_song"
-                  android:layout_width="wrap_content"
-                  android:layout_height="36dp"
-                  android:background="@drawable/bg_cyan_btn"
-                  android:paddingHorizontal="14dp"
-                  android:text="PLAY"
-                  android:textColor="#061014"
-                  android:textSize="12sp"
-                  android:textStyle="bold" />
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:id="@+id/root_list_container"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent"
-              android:background="@android:color/transparent"
-              android:fitsSystemWindows="false"
-              android:orientation="vertical"
-              android:paddingHorizontal="12dp">
-
-              <View
-                  android:id="@+id/top_cutout_spacer"
-                  android:layout_width="match_parent"
-                  android:layout_height="36dp"
-                  android:background="@android:color/transparent" />
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-
-                  <Button
-                      android:id="@+id/btn_tab_offline"
-                      android:layout_width="0dp"
-                      android:layout_height="40dp"
-                      android:layout_marginEnd="6dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="OFFLINE"
-                      android:textColor="#061014"
-                      android:textStyle="bold" />
-
-                  <Button
-                      android:id="@+id/btn_tab_online"
-                      android:layout_width="0dp"
-                      android:layout_height="40dp"
-                      android:layout_marginHorizontal="4dp"
-                      android:layout_weight="1"
-                      android:background="@drawable/bg_cyan_btn"
-                      android:text="ONLINE"
-                      android:textColor="#061014"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/tv_queue_count"
-                      android:layout_width="wrap_content"
-                      android:layout_height="40dp"
-                      android:layout_marginStart="6dp"
-                      android:background="@drawable/bg_dark_panel"
-                      android:gravity="center"
-                      android:paddingHorizontal="12dp"
-                      android:text="Q: 0"
-                      android:textColor="#2db8da"
-                      android:textSize="14sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:id="@+id/panel_offline"
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_marginTop="8dp"
-                  android:layout_weight="1"
-                  android:background="@drawable/bg_dark_panel"
-                  android:orientation="vertical"
-                  android:padding="10dp">
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal">
-
-                      <EditText
-                          android:id="@+id/et_search_offline"
-                          android:layout_width="0dp"
-                          android:layout_height="40dp"
-                          android:layout_marginEnd="8dp"
-                          android:layout_weight="1"
-                          android:background="@drawable/bg_search_box"
-                          android:hint="Search offline songs..."
-                          android:imeOptions="actionSearch"
-                          android:inputType="text"
-                          android:paddingHorizontal="12dp"
-                          android:singleLine="true"
-                          android:textColor="#FFFFFF"
-                          android:textColorHint="#88A0B0"
-                          android:textSize="13sp" />
-
-                      <Button
-                          android:id="@+id/btn_refresh_offline"
-                          android:layout_width="wrap_content"
-                          android:layout_height="40dp"
-                          android:background="@drawable/bg_cyan_btn"
-                          android:paddingHorizontal="12dp"
-                          android:text="SCAN"
-                          android:textColor="#061014"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                  </LinearLayout>
-
-                  <androidx.recyclerview.widget.RecyclerView
-                      android:id="@+id/rv_offline_songs"
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_marginTop="8dp"
-                      android:layout_weight="1"
-                      android:overScrollMode="never" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:id="@+id/panel_online"
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_marginTop="8dp"
-                  android:layout_weight="1"
-                  android:background="@drawable/bg_dark_panel"
-                  android:orientation="vertical"
-                  android:padding="10dp"
-                  android:visibility="gone">
-
-                  <EditText
-                      android:id="@+id/et_search_online_loaded"
-                      android:layout_width="match_parent"
-                      android:layout_height="40dp"
-                      android:background="@drawable/bg_search_box"
-                      android:hint="Search loaded online songs..."
-                      android:imeOptions="actionSearch"
-                      android:inputType="text"
-                      android:paddingHorizontal="12dp"
-                      android:singleLine="true"
-                      android:textColor="#FFFFFF"
-                      android:textColorHint="#88A0B0"
-                      android:textSize="13sp" />
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="8dp"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal">
-
-                      <EditText
-                          android:id="@+id/et_fetch_online_query"
-                          android:layout_width="0dp"
-                          android:layout_height="40dp"
-                          android:layout_marginEnd="6dp"
-                          android:layout_weight="1"
-                          android:background="@drawable/bg_search_box"
-                          android:hint="New online song / stream URL..."
-                          android:inputType="text"
-                          android:paddingHorizontal="12dp"
-                          android:singleLine="true"
-                          android:textColor="#FFFFFF"
-                          android:textColorHint="#88A0B0"
-                          android:textSize="13sp" />
-
-                      <Button
-                          android:id="@+id/btn_mic_online"
-                          android:layout_width="44dp"
-                          android:layout_height="40dp"
-                          android:layout_marginEnd="6dp"
-                          android:background="@drawable/bg_cyan_btn"
-                          android:text="MIC"
-                          android:textColor="#061014"
-                          android:textSize="11sp"
-                          android:textStyle="bold" />
-
-                      <Button
-                          android:id="@+id/btn_add_online"
-                          android:layout_width="wrap_content"
-                          android:layout_height="40dp"
-                          android:background="@drawable/bg_cyan_btn"
-                          android:paddingHorizontal="12dp"
-                          android:text="ADD"
-                          android:textColor="#061014"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                  </LinearLayout>
-
-                  <androidx.recyclerview.widget.RecyclerView
-                      android:id="@+id/rv_online_songs"
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_marginTop="8dp"
-                      android:layout_weight="1"
-                      android:overScrollMode="never" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:layout_marginTop="6dp"
-                  android:layout_marginBottom="8dp"
-                  android:gravity="center"
-                  android:orientation="horizontal">
-
-                  <TextView
-                      android:id="@+id/tv_footer_dev"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="&lt;/&gt; Developer"
-                      android:textColor="#2db8da"
-                      android:textSize="12sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/tv_footer_powered"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginStart="6dp"
-                      android:text="Powered by Vidofy"
-                      android:textColor="#8E9AA3"
-                      android:textSize="12sp" />
-              </LinearLayout>
-          </LinearLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/TrackItem.java
-          package com.vidofy.audio;
-
-          public class TrackItem {
-              public final String id;
-              public final String title;
-              public final String artist;
-              public final String sourceUri;
-              public final boolean isOffline;
-
-              public TrackItem(String id, String title, String artist, String sourceUri, boolean isOffline) {
-                  this.id = id;
-                  this.title = title;
-                  this.artist = artist;
-                  this.sourceUri = sourceUri;
-                  this.isOffline = isOffline;
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/QueueStore.java
-          package com.vidofy.audio;
-
-          import android.content.Context;
-          import android.content.SharedPreferences;
-          import java.util.ArrayList;
-          import java.util.List;
-
-          public class QueueStore {
-              private static final String PREFS = "vidofy_queue_store";
-              public static final List<TrackItem> OFFLINE_QUEUE = new ArrayList<>();
-              public static final List<TrackItem> ONLINE_QUEUE = new ArrayList<>();
-              public static String ACTIVE_SOURCE = "OFFLINE";
-              public static int ACTIVE_INDEX = -1;
-              public static String NOW_PLAYING_TITLE = "Myfever - Golden (Acoustic)";
-              public static boolean REPEAT_ENABLED = false;
-              public static boolean SHUFFLE_ENABLED = false;
-
-              public static int getActiveQueueCount() {
-                  return "ONLINE".equals(ACTIVE_SOURCE) ? ONLINE_QUEUE.size() : OFFLINE_QUEUE.size();
+              function renderPlaylist() {
+                playlistEl.innerHTML = "";
+                tracksMeta.forEach((track, idx) => {
+                  const item = document.createElement("div");
+                  item.className = "song" + (idx === currentIndex ? " active" : "");
+                  item.dataset.index = idx;
+                  item.innerHTML = `
+                    <div class="cover" style="background-image:url('${escapeAttr(track.cover || DEFAULT_COVER)}')"></div>
+                    <div class="meta">
+                      <div class="title">${escapeHtml(track.title)}</div>
+                      <div class="artist">${escapeHtml(track.artist)}</div>
+                    </div>
+                  `;
+                  item.addEventListener("click", () => playSong(idx));
+                  playlistEl.appendChild(item);
+                });
+                if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
 
-              public static void saveState(Context ctx) {
-                  SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                  sp.edit()
-                          .putString("active_source", ACTIVE_SOURCE)
-                          .putInt("active_index", ACTIVE_INDEX)
-                          .putString("now_playing", NOW_PLAYING_TITLE)
-                          .putBoolean("repeat_enabled", REPEAT_ENABLED)
-                          .putBoolean("shuffle_enabled", SHUFFLE_ENABLED)
-                          .apply();
+              rescanBtn.onclick = () => autoScanLocalSongs();
+              window.addEventListener("DOMContentLoaded", () => {
+                autoScanLocalSongs();
+                connectWS();
+              });
+
+              function connectWS() {
+                if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+                ws = new WebSocket(WS_URL);
+                setStatusLoading(true);
+
+                ws.onopen = () => {
+                  setStatusConnected(true);
+                  ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
+                  if (isLiveActive) {
+                    for (const id of Array.from(pcs.keys())) {
+                      makePeer(id).catch(() => {});
+                    }
+                    sendCurrentMetadata();
+                  }
+                };
+
+                ws.onclose = () => {
+                  setStatusConnected(false);
+                  setTimeout(connectWS, 2000);
+                };
+
+                ws.onerror = () => setStatusConnected(false);
+
+                ws.onmessage = async (evt) => {
+                  try {
+                    const msg = JSON.parse(evt.data);
+                    await handleWSMessage(msg);
+                  } catch (e) {}
+                };
               }
 
-              public static void loadState(Context ctx) {
-                  SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                  ACTIVE_SOURCE = sp.getString("active_source", "OFFLINE");
-                  ACTIVE_INDEX = sp.getInt("active_index", -1);
-                  NOW_PLAYING_TITLE = sp.getString("now_playing", "Myfever - Golden (Acoustic)");
-                  REPEAT_ENABLED = sp.getBoolean("repeat_enabled", false);
-                  SHUFFLE_ENABLED = sp.getBoolean("shuffle_enabled", false);
+              async function handleWSMessage(msg) {
+                if (!msg.type) return;
+                if (msg.type === "listener-joined") {
+                  peerCount++;
+                  updateListenersUI();
+                  if (msg.id && isLiveActive) await makePeer(msg.id);
+                } else if (msg.type === "peer-left") {
+                  peerCount = Math.max(0, peerCount - 1);
+                  updateListenersUI();
+                  if (msg.id && pcs.has(msg.id)) {
+                    try { pcs.get(msg.id).close(); } catch (e) {}
+                    pcs.delete(msg.id);
+                  }
+                } else if (msg.type === "answer") {
+                  const pc = pcs.get(msg.from);
+                  if (pc && msg.payload) await pc.setRemoteDescription(msg.payload).catch(() => {});
+                } else if (msg.type === "candidate") {
+                  const pc = pcs.get(msg.from);
+                  if (pc && msg.payload) try { await pc.addIceCandidate(msg.payload); } catch (e) {}
+                }
               }
-          }
+
+              function updateListenersUI() {
+                listenersEl.textContent = `Listeners: ${peerCount}`;
+              }
+              function setStatusLoading(flag) {
+                statusDot.classList.toggle("loading", !!flag);
+              }
+              function setStatusConnected(connected) {
+                setStatusLoading(false);
+                if (connected) {
+                  statusDot.style.background = "var(--green)";
+                  statusDot.style.boxShadow = "0 0 10px var(--green)";
+                } else {
+                  statusDot.style.background = "var(--red)";
+                  statusDot.style.boxShadow = "0 0 10px var(--red)";
+                }
+              }
+
+              reconnectBtn.onclick = () => {
+                setStatusLoading(true);
+                setStatusConnected(false);
+                if (ws) try { ws.close(); } catch (e) {}
+                setTimeout(connectWS, 900);
+              };
+
+              playPauseBtn.addEventListener("click", async () => {
+                if (!tracksMeta.length) return;
+                if (!player.src) {
+                  await playSong(currentIndex >= 0 ? currentIndex : 0);
+                  return;
+                }
+                ensureAudioGraph();
+                if (player.paused) {
+                  await player.play();
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                } else {
+                  player.pause();
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                }
+              });
+
+              prevBtn.onclick = () => {
+                if (!tracksMeta.length) return;
+                playSong(currentIndex > 0 ? currentIndex - 1 : tracksMeta.length - 1);
+              };
+
+              nextBtn.onclick = () => {
+                if (!tracksMeta.length) return;
+                playSong((currentIndex + 1) % tracksMeta.length);
+              };
+
+              seek.oninput = () => {
+                if (player.duration) player.currentTime = (seek.value / 100) * player.duration;
+              };
+
+              player.ontimeupdate = () => {
+                if (player.duration) seek.value = (player.currentTime / player.duration) * 100;
+              };
+
+              player.onended = () => {
+                if (tracksMeta.length) {
+                  playSong((currentIndex + 1) % tracksMeta.length);
+                } else {
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                }
+              };
+
+              player.onerror = () => {
+                if (tracksMeta.length > 1) {
+                  setTimeout(() => playSong((currentIndex + 1) % tracksMeta.length), 600);
+                }
+              };
+
+              volume.oninput = () => { player.volume = volume.value; };
+              speed.oninput = () => { player.playbackRate = speed.value; };
+
+              qualitySel.onchange = (e) => {
+                currentBitrate = parseInt(e.target.value, 10) || 64000;
+                qualityDisplay.textContent = `Quality: ${Math.round(currentBitrate / 1000)} kbps`;
+                setAllSendersBitrate(currentBitrate);
+              };
+
+              async function playSong(i) {
+                const meta = tracksMeta[i];
+                if (!meta) return;
+                currentIndex = i;
+                ensureAudioGraph();
+
+                player.src = window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(meta.url) : meta.url;
+                try {
+                  await player.play();
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                } catch (err) {}
+
+                document.querySelectorAll(".song").forEach(el => el.classList.remove("active"));
+                const el = playlistEl.querySelector(`.song[data-index="${i}"]`);
+                if (el) {
+                  el.classList.add("active");
+                  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
+
+                updateLiveBadge(i);
+                await updateAllPeersTrack();
+                sendCurrentMetadata();
+
+                if (isLiveActive && LiveServiceControl?.startLiveService) {
+                  LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
+                }
+              }
+
+              function sendCurrentMetadata() {
+                const meta = tracksMeta[currentIndex];
+                if (!meta || !ws || ws.readyState !== WebSocket.OPEN) return;
+                ws.send(JSON.stringify({
+                  type: "metadata",
+                  payload: {
+                    title: meta.title || "Unknown",
+                    artist: meta.artist || "Unknown Artist",
+                    cover: meta.cover || ""
+                  }
+                }));
+              }
+
+              function updateLiveBadge(i) {
+                document.querySelectorAll(".song .live-badge").forEach(n => n.remove());
+                const el = playlistEl.querySelector(`.song[data-index="${i}"]`);
+                if (!el) return;
+                const badge = document.createElement("div");
+                badge.className = "live-badge";
+                badge.textContent = "LIVE";
+                el.appendChild(badge);
+              }
+
+              micBtn.onclick = async () => {
+                ensureAudioGraph();
+                if (!micEnabled) {
+                  try {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const micSrc = audioCtx.createMediaStreamSource(micStream);
+                    micSrc.connect(micGain);
+                    musicGain.gain.value = 0.08;
+                    micGain.gain.value = 1.0;
+                    micEnabled = true;
+                    micBtn.style.background = "var(--green)";
+                    micBtn.style.color = "#000";
+                  } catch (e) {
+                    alert("Mic access denied");
+                  }
+                } else {
+                  if (micStream) micStream.getTracks().forEach(t => t.stop());
+                  micStream = null;
+                  micEnabled = false;
+                  musicGain.gain.value = 1.0;
+                  micGain.gain.value = 0.0;
+                  micBtn.style.background = "";
+                  micBtn.style.color = "";
+                }
+              };
+
+              async function makePeer(id) {
+                if (!id) return;
+                if (pcs.has(id)) {
+                  const existing = pcs.get(id);
+                  try {
+                    if (existing.iceConnectionState === "closed" || existing.connectionState === "closed") pcs.delete(id);
+                    else return;
+                  } catch (e) {
+                    pcs.delete(id);
+                  }
+                }
+
+                const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+                pcs.set(id, pc);
+                try { if (currentTrack && localStream) pc.addTrack(currentTrack, localStream); } catch (e) {}
+
+                pc.onicecandidate = e => {
+                  if (e.candidate && ws?.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: "candidate", target: id, payload: e.candidate }));
+                  }
+                };
+
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                if (ws?.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: "offer", target: id, payload: pc.localDescription }));
+                }
+                setAllSendersBitrate(currentBitrate);
+              }
+
+              async function updateAllPeersTrack() {
+                if (!currentTrack) return;
+                for (const [id, pc] of pcs.entries()) {
+                  const sender = pc.getSenders().find(s => s.track?.kind === "audio");
+                  if (sender) {
+                    try {
+                      await sender.replaceTrack(currentTrack);
+                      await setSenderBitrate(sender, currentBitrate);
+                    } catch (e) {
+                      try { await makePeer(id); } catch (err) {}
+                    }
+                  } else {
+                    try { pc.addTrack(currentTrack, localStream); } catch (e) {}
+                  }
+                }
+              }
+
+              async function setAllSendersBitrate(bitrate) {
+                for (const pc of pcs.values()) {
+                  const sender = pc.getSenders().find(s => s.track?.kind === "audio");
+                  if (sender) await setSenderBitrate(sender, bitrate);
+                }
+              }
+
+              async function setSenderBitrate(sender, bitrate) {
+                if (!sender || !sender.getParameters) return;
+                try {
+                  const p = sender.getParameters();
+                  if (!p.encodings) p.encodings = [{}];
+                  p.encodings[0].maxBitrate = parseInt(bitrate, 10);
+                  await sender.setParameters(p);
+                } catch (e) {}
+              }
+
+              goLiveBtn.onclick = async () => {
+                const nextActive = !isLiveActive;
+                if (nextActive) {
+                  if (!tracksMeta.length) {
+                    alert("No local songs scanned yet");
+                    return;
+                  }
+                  isLiveActive = true;
+                  goLiveBtn.classList.add("active");
+                  await startBroadcast();
+                } else {
+                  isLiveActive = false;
+                  goLiveBtn.classList.remove("active");
+                  stopBroadcast();
+                }
+              };
+
+              async function startBroadcast() {
+                const meta = tracksMeta[currentIndex >= 0 ? currentIndex : 0];
+                if (LiveServiceControl?.startLiveService) {
+                  LiveServiceControl.startLiveService({
+                    title: meta?.title || "Bihar FM Live",
+                    artist: meta?.artist || "Live Studio"
+                  }).catch(() => {});
+                }
+                await playSong(currentIndex === -1 ? 0 : currentIndex);
+                for (const id of Array.from(pcs.keys())) {
+                  try { await makePeer(id); } catch (e) {}
+                }
+              }
+
+              function stopBroadcast() {
+                if (LiveServiceControl?.stopLiveService) {
+                  LiveServiceControl.stopLiveService().catch(() => {});
+                }
+                for (const [, pc] of pcs.entries()) {
+                  try { pc.close(); } catch (e) {}
+                }
+                updateListenersUI();
+              }
+
+              function escapeHtml(str) {
+                return String(str).replace(/[&<>"']/g, m => ({
+                  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+                }[m]));
+              }
+
+              function escapeAttr(str) {
+                return String(str).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+              }
+
+              window.addEventListener("beforeunload", () => {
+                try { ws?.close(); } catch (e) {}
+                pcs.forEach(pc => { try { pc.close(); } catch (e) {} });
+              });
+            </script>
+          </body>
+          </html>
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/OfflineScanner.java
-          package com.vidofy.audio;
+      - name: Write Capacitor Native Plugins & Background Broadcast Service
+        run: |
+          MAIN_ACTIVITY_JAVA=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          PKG_DIR=$(dirname "$MAIN_ACTIVITY_JAVA")
+          PKG_NAME=$(grep -oE '^package [a-zA-Z0-9_.]+' "$MAIN_ACTIVITY_JAVA" | awk '{print $2}')
 
+          cat << EOF > "$PKG_DIR/MusicScannerPlugin.java"
+          package $PKG_NAME;
+
+          import android.Manifest;
           import android.content.ContentResolver;
           import android.content.ContentUris;
-          import android.content.Context;
           import android.database.Cursor;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.media.MediaMetadataRetriever;
           import android.net.Uri;
           import android.os.Build;
           import android.provider.MediaStore;
-          import java.util.ArrayList;
-          import java.util.List;
-          import java.util.Locale;
+          import android.util.Base64;
+          import com.getcapacitor.JSArray;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import java.io.ByteArrayOutputStream;
 
-          public class OfflineScanner {
+          @CapacitorPlugin(
+              name = "MusicScanner",
+              permissions = {
+                  @Permission(alias = "audio", strings = {
+                      Manifest.permission.READ_MEDIA_AUDIO,
+                      Manifest.permission.READ_EXTERNAL_STORAGE
+                  })
+              }
+          )
+          public class MusicScannerPlugin extends Plugin {
 
-              private static boolean isCallRecording(String displayName, String relativePath) {
-                  String name = displayName == null ? "" : displayName.toLowerCase(Locale.ROOT);
-                  String path = relativePath == null ? "" : relativePath.toLowerCase(Locale.ROOT);
-
-                  return name.contains("call")
-                          || name.contains("recording")
-                          || name.contains("record_")
-                          || name.startsWith("rec_")
-                          || path.contains("call")
-                          || path.contains("recording")
-                          || path.contains("callrecordings")
-                          || path.contains("voicerecorder");
+              @PluginMethod
+              public void scanAllSongs(PluginCall call) {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (getPermissionState("audio") != PermissionState.GRANTED) {
+                          requestPermissionForAlias("audio", call, "permissionCallback");
+                          return;
+                      }
+                  }
+                  fetchSongs(call);
               }
 
-              public static List<TrackItem> scanSongs(Context context) {
-                  List<TrackItem> result = new ArrayList<>();
-                  ContentResolver resolver = context.getContentResolver();
-                  Uri collection = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                          ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                          : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+              @PermissionCallback
+              private void permissionCallback(PluginCall call) {
+                  fetchSongs(call);
+              }
 
-                  List<String> projList = new ArrayList<>();
-                  projList.add(MediaStore.Audio.Media._ID);
-                  projList.add(MediaStore.Audio.Media.TITLE);
-                  projList.add(MediaStore.Audio.Media.ARTIST);
-                  projList.add(MediaStore.Audio.Media.DISPLAY_NAME);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                      projList.add(MediaStore.Audio.Media.RELATIVE_PATH);
-                  }
+              private void fetchSongs(PluginCall call) {
+                  new Thread(() -> {
+                      JSArray songList = new JSArray();
+                      ContentResolver resolver = getContext().getContentResolver();
+                      Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                      String[] projection = {
+                          MediaStore.Audio.Media._ID,
+                          MediaStore.Audio.Media.TITLE,
+                          MediaStore.Audio.Media.ARTIST,
+                          MediaStore.Audio.Media.ALBUM,
+                          MediaStore.Audio.Media.DATA
+                      };
+                      String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
+                      String sortOrder = MediaStore.Audio.Media.DATE_ADDED + " DESC";
 
-                  String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
-                  String sortOrder = MediaStore.Audio.Media.DATE_ADDED + " DESC";
+                      Cursor cursor = resolver.query(uri, projection, selection, null, sortOrder);
+                      if (cursor != null) {
+                          while (cursor.moveToNext()) {
+                              long id = cursor.getLong(0);
+                              String title = cursor.getString(1);
+                              String artist = cursor.getString(2);
+                              String album = cursor.getString(3);
+                              String path = cursor.getString(4);
 
-                  try (Cursor cursor = resolver.query(
-                          collection,
-                          projList.toArray(new String[0]),
-                          selection,
-                          null,
-                          sortOrder
-                  )) {
-                      if (cursor == null) return result;
-                      int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
-                      int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
-                      int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
-                      int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
-                      int pathCol = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                              ? cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-                              : -1;
+                              if (path != null) {
+                                  String lower = path.toLowerCase();
+                                  if (lower.contains("call") || lower.contains("record") || lower.contains("voice")) {
+                                      continue;
+                                  }
+                              }
 
-                      while (cursor.moveToNext()) {
-                          long id = cursor.getLong(idCol);
-                          String displayName = cursor.getString(nameCol);
-                          String relPath = pathCol >= 0 ? cursor.getString(pathCol) : "";
+                              Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                              String coverBase64 = extractAlbumArt(path);
 
-                          if (isCallRecording(displayName, relPath)) {
-                              continue;
+                              JSObject item = new JSObject();
+                              item.put("id", String.valueOf(id));
+                              item.put("title", (title != null && !title.isEmpty()) ? title : "Unknown Track");
+                              item.put("artist", (artist != null && !artist.equals("<unknown>")) ? artist : "Unknown Artist");
+                              item.put("album", album != null ? album : "");
+                              item.put("url", contentUri.toString());
+                              item.put("cover", coverBase64);
+                              songList.put(item);
                           }
+                          cursor.close();
+                      }
 
-                          String title = cursor.getString(titleCol);
-                          if (title == null || title.trim().isEmpty()) {
-                              title = displayName != null ? displayName : "Track " + id;
-                          }
-                          String artist = cursor.getString(artistCol);
-                          if (artist == null || artist.trim().isEmpty() || "<unknown>".equalsIgnoreCase(artist)) {
-                              artist = "Local Audio";
-                          }
+                      JSObject ret = new JSObject();
+                      ret.put("songs", songList);
+                      call.resolve(ret);
+                  }).start();
+              }
 
-                          Uri contentUri = ContentUris.withAppendedId(collection, id);
-                          result.add(new TrackItem(String.valueOf(id), title, artist, contentUri.toString(), true));
+              private String extractAlbumArt(String filePath) {
+                  if (filePath == null) return "";
+                  MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                  try {
+                      retriever.setDataSource(filePath);
+                      byte[] art = retriever.getEmbeddedPicture();
+                      if (art != null) {
+                          Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
+                          if (bmp != null) {
+                              Bitmap scaled = Bitmap.createScaledBitmap(bmp, 120, 120, true);
+                              ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                              scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos);
+                              return "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                          }
                       }
                   } catch (Exception ignored) {
+                  } finally {
+                      try { retriever.release(); } catch (Exception ignored) {}
                   }
-                  return result;
+                  return "";
               }
           }
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/SongAdapter.java
-          package com.vidofy.audio;
-
-          import android.view.LayoutInflater;
-          import android.view.View;
-          import android.view.ViewGroup;
-          import android.widget.Button;
-          import android.widget.TextView;
-          import androidx.annotation.NonNull;
-          import androidx.recyclerview.widget.RecyclerView;
-          import java.util.ArrayList;
-          import java.util.List;
-
-          public class SongAdapter extends RecyclerView.Adapter<SongAdapter.SongVH> {
-
-              public interface OnSongPlayClick {
-                  void onPlay(TrackItem item);
-              }
-
-              private final List<TrackItem> items = new ArrayList<>();
-              private final OnSongPlayClick listener;
-
-              public SongAdapter(OnSongPlayClick listener) {
-                  this.listener = listener;
-              }
-
-              public void submitList(List<TrackItem> newItems) {
-                  items.clear();
-                  if (newItems != null) {
-                      items.addAll(newItems);
-                  }
-                  notifyDataSetChanged();
-              }
-
-              @NonNull
-              @Override
-              public SongVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-                  View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_song_row, parent, false);
-                  return new SongVH(v);
-              }
-
-              @Override
-              public void onBindViewHolder(@NonNull SongVH holder, int position) {
-                  TrackItem item = items.get(position);
-                  holder.tvMeta.setText(item.title + " • " + item.artist);
-                  holder.btnPlay.setOnClickListener(v -> {
-                      if (listener != null) listener.onPlay(item);
-                  });
-              }
-
-              @Override
-              public int getItemCount() {
-                  return items.size();
-              }
-
-              static class SongVH extends RecyclerView.ViewHolder {
-                  final TextView tvMeta;
-                  final Button btnPlay;
-
-                  SongVH(@NonNull View itemView) {
-                      super(itemView);
-                      tvMeta = itemView.findViewById(R.id.tv_song_meta);
-                      btnPlay = itemView.findViewById(R.id.btn_play_song);
-                  }
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/PlaybackService.java
-          package com.vidofy.audio;
+          cat << EOF > "$PKG_DIR/LiveBroadcastService.java"
+          package $PKG_NAME;
 
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
+          import android.app.PendingIntent;
           import android.app.Service;
           import android.content.Context;
           import android.content.Intent;
-          import android.media.AudioAttributes;
-          import android.media.MediaPlayer;
-          import android.net.Uri;
+          import android.net.wifi.WifiManager;
           import android.os.Build;
           import android.os.IBinder;
-          import androidx.annotation.Nullable;
+          import android.os.PowerManager;
           import androidx.core.app.NotificationCompat;
-          import java.util.List;
-          import java.util.Random;
 
-          public class PlaybackService extends Service {
-              public static final String CHANNEL_ID = "vidofy_playback_channel";
-              public static final String ACTION_PLAY_TRACK = "com.vidofy.audio.PLAY_TRACK";
-              public static final String ACTION_NEXT = "com.vidofy.audio.ACTION_NEXT";
-              public static final String ACTION_PREV = "com.vidofy.audio.ACTION_PREV";
-              public static final String ACTION_TOGGLE = "com.vidofy.audio.ACTION_TOGGLE";
-              public static final String ACTION_SET_SOURCE = "com.vidofy.audio.ACTION_SET_SOURCE";
-              public static final String ACTION_TOGGLE_REPEAT = "com.vidofy.audio.ACTION_TOGGLE_REPEAT";
-              public static final String ACTION_TOGGLE_SHUFFLE = "com.vidofy.audio.ACTION_TOGGLE_SHUFFLE";
-              public static final String EXTRA_SOURCE = "extra_source";
-              public static final String EXTRA_INDEX = "extra_index";
-
-              private MediaPlayer mediaPlayer;
-              private final Random random = new Random();
+          public class LiveBroadcastService extends Service {
+              private static final String CHANNEL_ID = "bihar_fm_live_channel";
+              private PowerManager.WakeLock wakeLock;
+              private WifiManager.WifiLock wifiLock;
 
               @Override
               public void onCreate() {
                   super.onCreate();
-                  QueueStore.loadState(this);
                   createChannel();
+                  PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                  if (pm != null) {
+                      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM::LiveWakeLock");
+                      wakeLock.acquire();
+                  }
+                  WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                  if (wm != null) {
+                      wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BiharFM::LiveWifiLock");
+                      wifiLock.acquire();
+                  }
               }
 
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
-                  if (intent != null) {
-                      String action = intent.getAction();
-                      if (ACTION_PLAY_TRACK.equals(action)) {
-                          String src = intent.getStringExtra(EXTRA_SOURCE);
-                          int idx = intent.getIntExtra(EXTRA_INDEX, -1);
-                          if (src != null) QueueStore.ACTIVE_SOURCE = src;
-                          QueueStore.ACTIVE_INDEX = idx;
-                          playCurrentQueueItem();
-                      } else if (ACTION_NEXT.equals(action)) {
-                          stepQueue(1, false);
-                      } else if (ACTION_PREV.equals(action)) {
-                          stepQueue(-1, false);
-                      } else if (ACTION_TOGGLE.equals(action)) {
-                          togglePlayback();
-                      } else if (ACTION_SET_SOURCE.equals(action)) {
-                          String src = intent.getStringExtra(EXTRA_SOURCE);
-                          if (src != null) {
-                              QueueStore.ACTIVE_SOURCE = src;
-                              QueueStore.ACTIVE_INDEX = -1;
-                              QueueStore.saveState(this);
-                              refreshAllWidgets();
-                          }
-                      } else if (ACTION_TOGGLE_REPEAT.equals(action)) {
-                          QueueStore.REPEAT_ENABLED = !QueueStore.REPEAT_ENABLED;
-                          QueueStore.saveState(this);
-                          refreshAllWidgets();
-                      } else if (ACTION_TOGGLE_SHUFFLE.equals(action)) {
-                          QueueStore.SHUFFLE_ENABLED = !QueueStore.SHUFFLE_ENABLED;
-                          QueueStore.saveState(this);
-                          refreshAllWidgets();
-                      }
-                  }
+                  String title = intent != null && intent.hasExtra("title") ? intent.getStringExtra("title") : "Bihar FM Studio";
+                  String artist = intent != null && intent.hasExtra("artist") ? intent.getStringExtra("artist") : "Live Broadcast";
+
+                  Intent openIntent = new Intent(this, MainActivity.class);
+                  PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
+
+                  Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setContentTitle("LIVE: " + title)
+                      .setContentText(artist)
+                      .setSmallIcon(android.R.drawable.ic_media_play)
+                      .setContentIntent(pi)
+                      .setOngoing(true)
+                      .build();
+
+                  startForeground(101, n);
                   return START_STICKY;
               }
 
-              private void refreshAllWidgets() {
-                  AudioWidgetProvider.refreshAllWidgets(this);
-                  CompactMiniWidgetProvider.refreshAllWidgets(this);
-                  SourceSwitchWidgetProvider.refreshAllWidgets(this);
-                  ShowcaseCardWidgetProvider.refreshAllWidgets(this);
+              @Override
+              public void onDestroy() {
+                  if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                  if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+                  super.onDestroy();
               }
 
-              private List<TrackItem> activeList() {
-                  return "ONLINE".equals(QueueStore.ACTIVE_SOURCE)
-                          ? QueueStore.ONLINE_QUEUE
-                          : QueueStore.OFFLINE_QUEUE;
-              }
-
-              private void stepQueue(int delta, boolean fromCompletion) {
-                  List<TrackItem> list = activeList();
-                  if (list.isEmpty()) return;
-
-                  if (fromCompletion && QueueStore.REPEAT_ENABLED) {
-                      playCurrentQueueItem();
-                      return;
-                  }
-
-                  if (QueueStore.SHUFFLE_ENABLED && list.size() > 1) {
-                      int nextRand = random.nextInt(list.size());
-                      if (nextRand == QueueStore.ACTIVE_INDEX) {
-                          nextRand = (nextRand + 1) % list.size();
-                      }
-                      QueueStore.ACTIVE_INDEX = nextRand;
-                  } else {
-                      int nextIdx = QueueStore.ACTIVE_INDEX + delta;
-                      if (nextIdx < 0) nextIdx = list.size() - 1;
-                      if (nextIdx >= list.size()) nextIdx = 0;
-                      QueueStore.ACTIVE_INDEX = nextIdx;
-                  }
-                  playCurrentQueueItem();
-              }
-
-              private void togglePlayback() {
-                  if (mediaPlayer != null) {
-                      if (mediaPlayer.isPlaying()) {
-                          mediaPlayer.pause();
-                      } else {
-                          mediaPlayer.start();
-                      }
-                  } else {
-                      playCurrentQueueItem();
-                  }
-              }
-
-              private void playCurrentQueueItem() {
-                  List<TrackItem> list = activeList();
-                  if (list.isEmpty()) return;
-                  if (QueueStore.ACTIVE_INDEX < 0 || QueueStore.ACTIVE_INDEX >= list.size()) {
-                      QueueStore.ACTIVE_INDEX = 0;
-                  }
-                  TrackItem item = list.get(QueueStore.ACTIVE_INDEX);
-                  QueueStore.NOW_PLAYING_TITLE = item.title;
-                  QueueStore.saveState(this);
-
-                  try {
-                      if (mediaPlayer != null) {
-                          mediaPlayer.reset();
-                          mediaPlayer.release();
-                          mediaPlayer = null;
-                      }
-                      mediaPlayer = new MediaPlayer();
-                      mediaPlayer.setAudioAttributes(new AudioAttributes.Builder()
-                              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                              .setUsage(AudioAttributes.USAGE_MEDIA)
-                              .build());
-                      mediaPlayer.setDataSource(this, Uri.parse(item.sourceUri));
-                      mediaPlayer.setOnPreparedListener(MediaPlayer::start);
-                      mediaPlayer.setOnCompletionListener(mp -> stepQueue(1, true));
-                      mediaPlayer.prepareAsync();
-
-                      startForeground(101, buildNotification("[" + QueueStore.ACTIVE_SOURCE + "] " + item.title));
-                      refreshAllWidgets();
-                  } catch (Exception ignored) {
-                  }
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
               }
 
               private void createChannel() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                       NotificationChannel ch = new NotificationChannel(
-                              CHANNEL_ID, "Vidofy Playback", NotificationManager.IMPORTANCE_LOW);
-                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                          CHANNEL_ID, "Bihar FM Live Stream", NotificationManager.IMPORTANCE_LOW
+                      );
+                      NotificationManager nm = getSystemService(NotificationManager.class);
                       if (nm != null) nm.createNotificationChannel(ch);
                   }
               }
-
-              private Notification buildNotification(String text) {
-                  return new NotificationCompat.Builder(this, CHANNEL_ID)
-                          .setSmallIcon(android.R.drawable.ic_media_play)
-                          .setContentTitle("Vidofy Player")
-                          .setContentText(text)
-                          .setOngoing(true)
-                          .build();
-              }
-
-              @Override
-              public void onDestroy() {
-                  if (mediaPlayer != null) {
-                      mediaPlayer.release();
-                      mediaPlayer = null;
-                  }
-                  super.onDestroy();
-              }
-
-              @Nullable
-              @Override
-              public IBinder onBind(Intent intent) {
-                  return null;
-              }
           }
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/AudioWidgetProvider.java
-          package com.vidofy.audio;
+          cat << EOF > "$MAIN_ACTIVITY_JAVA"
+          package $PKG_NAME;
 
-          import android.app.PendingIntent;
-          import android.appwidget.AppWidgetManager;
-          import android.appwidget.AppWidgetProvider;
-          import android.content.ComponentName;
-          import android.content.Context;
           import android.content.Intent;
-          import android.widget.RemoteViews;
-
-          public class AudioWidgetProvider extends AppWidgetProvider {
-
-              public static void refreshAllWidgets(Context context) {
-                  AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-                  ComponentName cn = new ComponentName(context, AudioWidgetProvider.class);
-                  int[] ids = mgr.getAppWidgetIds(cn);
-                  if (ids != null && ids.length > 0) {
-                      onUpdateStatic(context, mgr, ids);
-                  }
-              }
-
-              @Override
-              public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  onUpdateStatic(context, appWidgetManager, appWidgetIds);
-              }
-
-              private static void onUpdateStatic(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  QueueStore.loadState(context);
-                  for (int id : appWidgetIds) {
-                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_audio_queue);
-                      views.setTextViewText(R.id.widget_q_count, "Q: " + QueueStore.getActiveQueueCount());
-                      views.setTextViewText(R.id.widget_now_playing, "[" + QueueStore.ACTIVE_SOURCE + "] " + QueueStore.NOW_PLAYING_TITLE);
-
-                      views.setOnClickPendingIntent(R.id.widget_btn_prev,
-                              servicePending(context, PlaybackService.ACTION_PREV, 11));
-                      views.setOnClickPendingIntent(R.id.widget_btn_toggle,
-                              servicePending(context, PlaybackService.ACTION_TOGGLE, 12));
-                      views.setOnClickPendingIntent(R.id.widget_btn_next,
-                              servicePending(context, PlaybackService.ACTION_NEXT, 13));
-
-                      Intent openList = new Intent(context, MainActivity.class);
-                      openList.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      PendingIntent openPi = PendingIntent.getActivity(
-                              context, 14, openList,
-                              PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                      views.setOnClickPendingIntent(R.id.widget_btn_open_list, openPi);
-
-                      appWidgetManager.updateAppWidget(id, views);
-                  }
-              }
-
-              private static PendingIntent servicePending(Context context, String action, int reqCode) {
-                  Intent i = new Intent(context, PlaybackService.class);
-                  i.setAction(action);
-                  return PendingIntent.getService(
-                          context, reqCode, i,
-                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/CompactMiniWidgetProvider.java
-          package com.vidofy.audio;
-
-          import android.app.PendingIntent;
-          import android.appwidget.AppWidgetManager;
-          import android.appwidget.AppWidgetProvider;
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.widget.RemoteViews;
-
-          public class CompactMiniWidgetProvider extends AppWidgetProvider {
-
-              public static void refreshAllWidgets(Context context) {
-                  AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-                  ComponentName cn = new ComponentName(context, CompactMiniWidgetProvider.class);
-                  int[] ids = mgr.getAppWidgetIds(cn);
-                  if (ids != null && ids.length > 0) {
-                      onUpdateStatic(context, mgr, ids);
-                  }
-              }
-
-              @Override
-              public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  onUpdateStatic(context, appWidgetManager, appWidgetIds);
-              }
-
-              private static void onUpdateStatic(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  QueueStore.loadState(context);
-                  for (int id : appWidgetIds) {
-                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_mini_bar);
-                      views.setTextViewText(R.id.mini_title, QueueStore.NOW_PLAYING_TITLE);
-                      views.setOnClickPendingIntent(R.id.mini_btn_toggle,
-                              servicePending(context, PlaybackService.ACTION_TOGGLE, 21));
-                      views.setOnClickPendingIntent(R.id.mini_btn_next,
-                              servicePending(context, PlaybackService.ACTION_NEXT, 22));
-                      appWidgetManager.updateAppWidget(id, views);
-                  }
-              }
-
-              private static PendingIntent servicePending(Context context, String action, int reqCode) {
-                  Intent i = new Intent(context, PlaybackService.class);
-                  i.setAction(action);
-                  return PendingIntent.getService(
-                          context, reqCode, i,
-                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/SourceSwitchWidgetProvider.java
-          package com.vidofy.audio;
-
-          import android.app.PendingIntent;
-          import android.appwidget.AppWidgetManager;
-          import android.appwidget.AppWidgetProvider;
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.widget.RemoteViews;
-
-          public class SourceSwitchWidgetProvider extends AppWidgetProvider {
-
-              public static void refreshAllWidgets(Context context) {
-                  AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-                  ComponentName cn = new ComponentName(context, SourceSwitchWidgetProvider.class);
-                  int[] ids = mgr.getAppWidgetIds(cn);
-                  if (ids != null && ids.length > 0) {
-                      onUpdateStatic(context, mgr, ids);
-                  }
-              }
-
-              @Override
-              public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  onUpdateStatic(context, appWidgetManager, appWidgetIds);
-              }
-
-              private static void onUpdateStatic(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  QueueStore.loadState(context);
-                  for (int id : appWidgetIds) {
-                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_source_switch);
-                      views.setTextViewText(R.id.src_mode_label,
-                              "MODE: " + QueueStore.ACTIVE_SOURCE + " • Q: " + QueueStore.getActiveQueueCount());
-
-                      Intent offIntent = new Intent(context, PlaybackService.class);
-                      offIntent.setAction(PlaybackService.ACTION_SET_SOURCE);
-                      offIntent.putExtra(PlaybackService.EXTRA_SOURCE, "OFFLINE");
-                      views.setOnClickPendingIntent(R.id.src_btn_offline,
-                              PendingIntent.getService(context, 31, offIntent,
-                                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-
-                      Intent onIntent = new Intent(context, PlaybackService.class);
-                      onIntent.setAction(PlaybackService.ACTION_SET_SOURCE);
-                      onIntent.putExtra(PlaybackService.EXTRA_SOURCE, "ONLINE");
-                      views.setOnClickPendingIntent(R.id.src_btn_online,
-                              PendingIntent.getService(context, 32, onIntent,
-                                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-
-                      Intent openList = new Intent(context, MainActivity.class);
-                      openList.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      views.setOnClickPendingIntent(R.id.src_btn_list,
-                              PendingIntent.getActivity(context, 33, openList,
-                                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-
-                      appWidgetManager.updateAppWidget(id, views);
-                  }
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/ShowcaseCardWidgetProvider.java
-          package com.vidofy.audio;
-
-          import android.app.PendingIntent;
-          import android.appwidget.AppWidgetManager;
-          import android.appwidget.AppWidgetProvider;
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.widget.RemoteViews;
-
-          public class ShowcaseCardWidgetProvider extends AppWidgetProvider {
-
-              public static void refreshAllWidgets(Context context) {
-                  AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-                  ComponentName cn = new ComponentName(context, ShowcaseCardWidgetProvider.class);
-                  int[] ids = mgr.getAppWidgetIds(cn);
-                  if (ids != null && ids.length > 0) {
-                      onUpdateStatic(context, mgr, ids);
-                  }
-              }
-
-              @Override
-              public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  onUpdateStatic(context, appWidgetManager, appWidgetIds);
-              }
-
-              private static void onUpdateStatic(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-                  QueueStore.loadState(context);
-                  for (int id : appWidgetIds) {
-                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_showcase_card);
-                      views.setTextViewText(R.id.showcase_track_title, QueueStore.NOW_PLAYING_TITLE);
-                      views.setTextViewText(R.id.showcase_track_meta,
-                              QueueStore.ACTIVE_SOURCE + " • Q: " + QueueStore.getActiveQueueCount()
-                                      + (QueueStore.REPEAT_ENABLED ? " • RPT:ON" : "")
-                                      + (QueueStore.SHUFFLE_ENABLED ? " • SHF:ON" : ""));
-
-                      views.setOnClickPendingIntent(R.id.sc_btn_repeat,
-                              servicePending(context, PlaybackService.ACTION_TOGGLE_REPEAT, 41));
-                      views.setOnClickPendingIntent(R.id.sc_btn_prev,
-                              servicePending(context, PlaybackService.ACTION_PREV, 42));
-                      views.setOnClickPendingIntent(R.id.sc_btn_play,
-                              servicePending(context, PlaybackService.ACTION_TOGGLE, 43));
-                      views.setOnClickPendingIntent(R.id.sc_btn_next,
-                              servicePending(context, PlaybackService.ACTION_NEXT, 44));
-                      views.setOnClickPendingIntent(R.id.sc_btn_shuffle,
-                              servicePending(context, PlaybackService.ACTION_TOGGLE_SHUFFLE, 45));
-
-                      appWidgetManager.updateAppWidget(id, views);
-                  }
-              }
-
-              private static PendingIntent servicePending(Context context, String action, int reqCode) {
-                  Intent i = new Intent(context, PlaybackService.class);
-                  i.setAction(action);
-                  return PendingIntent.getService(
-                          context, reqCode, i,
-                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-              }
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/java/com/vidofy/audio/MainActivity.java
-          package com.vidofy.audio;
-
-          import android.Manifest;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.graphics.Color;
-          import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
-          import android.speech.RecognizerIntent;
-          import android.text.Editable;
-          import android.text.TextWatcher;
-          import android.view.View;
-          import android.view.Window;
-          import android.view.WindowInsets;
-          import android.view.WindowManager;
-          import android.widget.Button;
-          import android.widget.EditText;
-          import android.widget.LinearLayout;
-          import android.widget.TextView;
-          import androidx.activity.result.ActivityResultLauncher;
-          import androidx.activity.result.contract.ActivityResultContracts;
-          import androidx.appcompat.app.AppCompatActivity;
-          import androidx.core.content.ContextCompat;
-          import androidx.recyclerview.widget.LinearLayoutManager;
-          import androidx.recyclerview.widget.RecyclerView;
-          import java.util.ArrayList;
-          import java.util.List;
-          import java.util.Locale;
-          import java.util.concurrent.ExecutorService;
-          import java.util.concurrent.Executors;
+          import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
 
-          public class MainActivity extends AppCompatActivity {
-
-              private final ExecutorService bgExecutor = Executors.newSingleThreadExecutor();
-              private TextView tvQueueCount;
-              private LinearLayout panelOffline, panelOnline;
-              private SongAdapter offlineAdapter, onlineAdapter;
-              private EditText etSearchOffline, etSearchOnlineLoaded, etFetchOnlineQuery;
-              private View topCutoutSpacer;
-              private String currentTab = "OFFLINE";
-
-              private final ActivityResultLauncher<String> permLauncher =
-                      registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-                          if (granted) loadOfflineAsync();
-                      });
-
-              private final ActivityResultLauncher<Intent> speechLauncher =
-                      registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
-                          if (res.getResultCode() == RESULT_OK && res.getData() != null) {
-                              ArrayList<String> matches = res.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                              if (matches != null && !matches.isEmpty()) {
-                                  etFetchOnlineQuery.setText(matches.get(0));
-                              }
-                          }
-                      });
-
+          public class MainActivity extends BridgeActivity {
               @Override
-              protected void onCreate(Bundle savedInstanceState) {
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(MusicScannerPlugin.class);
+                  registerPlugin(LiveServiceControlPlugin.class);
                   super.onCreate(savedInstanceState);
-                  configureTransparentTopBar();
-                  setContentView(R.layout.activity_main);
-
-                  QueueStore.loadState(this);
-                  topCutoutSpacer = findViewById(R.id.top_cutout_spacer);
-                  applyCutoutInsets();
-
-                  tvQueueCount = findViewById(R.id.tv_queue_count);
-                  panelOffline = findViewById(R.id.panel_offline);
-                  panelOnline = findViewById(R.id.panel_online);
-
-                  Button btnTabOffline = findViewById(R.id.btn_tab_offline);
-                  Button btnTabOnline = findViewById(R.id.btn_tab_online);
-                  Button btnRefreshOffline = findViewById(R.id.btn_refresh_offline);
-                  Button btnMicOnline = findViewById(R.id.btn_mic_online);
-                  Button btnAddOnline = findViewById(R.id.btn_add_online);
-
-                  etSearchOffline = findViewById(R.id.et_search_offline);
-                  etSearchOnlineLoaded = findViewById(R.id.et_search_online_loaded);
-                  etFetchOnlineQuery = findViewById(R.id.et_fetch_online_query);
-
-                  RecyclerView rvOffline = findViewById(R.id.rv_offline_songs);
-                  RecyclerView rvOnline = findViewById(R.id.rv_online_songs);
-
-                  rvOffline.setLayoutManager(new LinearLayoutManager(this));
-                  rvOffline.setHasFixedSize(true);
-                  rvOnline.setLayoutManager(new LinearLayoutManager(this));
-                  rvOnline.setHasFixedSize(true);
-
-                  offlineAdapter = new SongAdapter(item -> {
-                      int idx = QueueStore.OFFLINE_QUEUE.indexOf(item);
-                      if (idx < 0) idx = 0;
-                      startPlayback("OFFLINE", idx);
-                  });
-                  onlineAdapter = new SongAdapter(item -> {
-                      int idx = QueueStore.ONLINE_QUEUE.indexOf(item);
-                      if (idx < 0) idx = 0;
-                      startPlayback("ONLINE", idx);
-                  });
-
-                  rvOffline.setAdapter(offlineAdapter);
-                  rvOnline.setAdapter(onlineAdapter);
-
-                  btnTabOffline.setOnClickListener(v -> switchTab("OFFLINE"));
-                  btnTabOnline.setOnClickListener(v -> switchTab("ONLINE"));
-                  btnRefreshOffline.setOnClickListener(v -> ensureAudioPermissionAndScan());
-
-                  btnMicOnline.setOnClickListener(v -> {
-                      Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                      intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                      intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
-                      speechLauncher.launch(intent);
-                  });
-
-                  btnAddOnline.setOnClickListener(v -> {
-                      String q = etFetchOnlineQuery.getText().toString().trim();
-                      if (q.isEmpty()) return;
-                      String streamUrl = (q.startsWith("http://") || q.startsWith("https://"))
-                              ? q
-                              : "https://fmconnector.onrender.com/stream?q=" + Uri.encode(q);
-                      QueueStore.ONLINE_QUEUE.add(0, new TrackItem(
-                              String.valueOf(System.currentTimeMillis()),
-                              q,
-                              "Online Stream",
-                              streamUrl,
-                              false
-                      ));
-                      etFetchOnlineQuery.setText("");
-                      filterOnlineLoaded(etSearchOnlineLoaded.getText().toString());
-                      updateQueueCounterUI();
-                      syncAllWidgets();
-                  });
-
-                  etSearchOffline.addTextChangedListener(simpleWatcher(this::filterOffline));
-                  etSearchOnlineLoaded.addTextChangedListener(simpleWatcher(this::filterOnlineLoaded));
-
-                  switchTab(QueueStore.ACTIVE_SOURCE);
-                  ensureAudioPermissionAndScan();
-                  onlineAdapter.submitList(QueueStore.ONLINE_QUEUE);
-                  updateQueueCounterUI();
               }
 
-              private void syncAllWidgets() {
-                  AudioWidgetProvider.refreshAllWidgets(this);
-                  CompactMiniWidgetProvider.refreshAllWidgets(this);
-                  SourceSwitchWidgetProvider.refreshAllWidgets(this);
-                  ShowcaseCardWidgetProvider.refreshAllWidgets(this);
-              }
-
-              private void configureTransparentTopBar() {
-                  Window w = getWindow();
-                  w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                  w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-                  w.setStatusBarColor(Color.TRANSPARENT);
-                  w.setNavigationBarColor(Color.TRANSPARENT);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                      w.getAttributes().layoutInDisplayCutoutMode =
-                              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                  }
-              }
-
-              private void applyCutoutInsets() {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && topCutoutSpacer != null) {
-                      topCutoutSpacer.setOnApplyWindowInsetsListener((v, insets) -> {
-                          int top = insets.getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
-                          v.getLayoutParams().height = Math.max(top, 28);
-                          v.requestLayout();
-                          return insets;
-                      });
-                  }
-              }
-
-              private void switchTab(String tab) {
-                  currentTab = "ONLINE".equals(tab) ? "ONLINE" : "OFFLINE";
-                  QueueStore.ACTIVE_SOURCE = currentTab;
-                  QueueStore.saveState(this);
-                  panelOffline.setVisibility("OFFLINE".equals(currentTab) ? View.VISIBLE : View.GONE);
-                  panelOnline.setVisibility("ONLINE".equals(currentTab) ? View.VISIBLE : View.GONE);
-                  updateQueueCounterUI();
-                  syncAllWidgets();
-              }
-
-              private void ensureAudioPermissionAndScan() {
-                  String perm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                          ? Manifest.permission.READ_MEDIA_AUDIO
-                          : Manifest.permission.READ_EXTERNAL_STORAGE;
-                  if (ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED) {
-                      loadOfflineAsync();
-                  } else {
-                      permLauncher.launch(perm);
-                  }
-              }
-
-              private void loadOfflineAsync() {
-                  bgExecutor.execute(() -> {
-                      List<TrackItem> scanned = OfflineScanner.scanSongs(getApplicationContext());
-                      runOnUiThread(() -> {
-                          QueueStore.OFFLINE_QUEUE.clear();
-                          QueueStore.OFFLINE_QUEUE.addAll(scanned);
-                          filterOffline(etSearchOffline.getText().toString());
-                          updateQueueCounterUI();
-                          syncAllWidgets();
-                      });
-                  });
-              }
-
-              private void filterOffline(String query) {
-                  String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-                  if (q.isEmpty()) {
-                      offlineAdapter.submitList(QueueStore.OFFLINE_QUEUE);
-                      return;
-                  }
-                  List<TrackItem> filtered = new ArrayList<>();
-                  for (TrackItem t : QueueStore.OFFLINE_QUEUE) {
-                      if (t.title.toLowerCase(Locale.ROOT).contains(q) || t.artist.toLowerCase(Locale.ROOT).contains(q)) {
-                          filtered.add(t);
+              @CapacitorPlugin(name = "LiveServiceControl")
+              public static class LiveServiceControlPlugin extends Plugin {
+                  @PluginMethod
+                  public void startLiveService(PluginCall call) {
+                      Intent intent = new Intent(getContext(), LiveBroadcastService.class);
+                      intent.putExtra("title", call.getString("title", "Bihar FM Live"));
+                      intent.putExtra("artist", call.getString("artist", "Live Studio"));
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          getContext().startForegroundService(intent);
+                      } else {
+                          getContext().startService(intent);
                       }
+                      call.resolve();
                   }
-                  offlineAdapter.submitList(filtered);
-              }
 
-              private void filterOnlineLoaded(String query) {
-                  String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-                  if (q.isEmpty()) {
-                      onlineAdapter.submitList(QueueStore.ONLINE_QUEUE);
-                      return;
+                  @PluginMethod
+                  public void stopLiveService(PluginCall call) {
+                      Intent intent = new Intent(getContext(), LiveBroadcastService.class);
+                      getContext().stopService(intent);
+                      call.resolve();
                   }
-                  List<TrackItem> filtered = new ArrayList<>();
-                  for (TrackItem t : QueueStore.ONLINE_QUEUE) {
-                      if (t.title.toLowerCase(Locale.ROOT).contains(q) || t.artist.toLowerCase(Locale.ROOT).contains(q)) {
-                          filtered.add(t);
-                      }
-                  }
-                  onlineAdapter.submitList(filtered);
-              }
-
-              private void startPlayback(String source, int index) {
-                  QueueStore.ACTIVE_SOURCE = source;
-                  QueueStore.ACTIVE_INDEX = index;
-                  QueueStore.saveState(this);
-                  updateQueueCounterUI();
-
-                  Intent i = new Intent(this, PlaybackService.class);
-                  i.setAction(PlaybackService.ACTION_PLAY_TRACK);
-                  i.putExtra(PlaybackService.EXTRA_SOURCE, source);
-                  i.putExtra(PlaybackService.EXTRA_INDEX, index);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      startForegroundService(i);
-                  } else {
-                      startService(i);
-                  }
-              }
-
-              private void updateQueueCounterUI() {
-                  int count = "ONLINE".equals(currentTab)
-                          ? QueueStore.ONLINE_QUEUE.size()
-                          : QueueStore.OFFLINE_QUEUE.size();
-                  tvQueueCount.setText("Q: " + count);
-              }
-
-              private TextWatcher simpleWatcher(java.util.function.Consumer<String> onChange) {
-                  return new TextWatcher() {
-                      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                          onChange.accept(s.toString());
-                      }
-                      @Override public void afterTextChanged(Editable s) {}
-                  };
-              }
-
-              @Override
-              protected void onDestroy() {
-                  bgExecutor.shutdownNow();
-                  super.onDestroy();
               }
           }
           EOF
 
-          gradle wrapper --gradle-version 8.5 --distribution-type all
+          python3 - << 'PY'
+          from pathlib import Path
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest_path.read_text(encoding="utf-8")
 
-      - name: Assemble Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+              '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />',
+              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+              '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />'
+          ]
+          for p in perms:
+              if p not in xml:
+                  xml = xml.replace("<application", p + "\n    <application", 1)
 
-      - name: Upload APK Artifact
+          service_tag = '<service android:name=".LiveBroadcastService" android:enabled="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />'
+          if service_tag not in xml:
+              xml = xml.replace("</application>", "    " + service_tag + "\n    </application>", 1)
+
+          manifest_path.write_text(xml, encoding="utf-8")
+          PY
+
+      - name: Sync Capacitor & Build Debug APK
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Bihar FM Host APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vidofy-4widgets-player-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: bihar-fm-studio-host-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
