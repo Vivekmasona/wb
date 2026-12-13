@@ -38,20 +38,34 @@ jobs:
           if command -v sdkmanager >/dev/null 2>&1; then
             yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
           fi
-          ls -la "$ANDROID_HOME" || true
 
       - name: Initialize or Install Capacitor Project
         run: |
           if [ ! -f package.json ]; then
             npm init -y
-            npm install @capacitor/core @capacitor/cli @capacitor/android
-            npx cap init "Bihar FM Studio" "com.biharfm.studio" --web-dir="dist"
-            npx cap add android
           else
-            npm install
-            if [ ! -d android ]; then
-              npx cap add android
-            fi
+            npm install --no-audit --no-fund || true
+          fi
+
+          npm install --no-save --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+          CAP_BIN="./node_modules/.bin/cap"
+          if [ ! -x "$CAP_BIN" ]; then
+            echo "Capacitor CLI binary missing"
+            exit 1
+          fi
+
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            "$CAP_BIN" init "Bihar FM Studio" "com.biharfm.studio" --web-dir="dist"
+          fi
+
+          if [ ! -d android ]; then
+            "$CAP_BIN" add android
+          fi
+
+          mkdir -p dist
+          if [ ! -f dist/index.html ]; then
+            printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
       - name: Write Bihar FM Host HTML (Auto Local Scan + Full Screen + Autoplay Next)
@@ -1171,7 +1185,7 @@ jobs:
 
       - name: Sync Capacitor & Build Debug APK
         run: |
-          npx cap sync android
+          ./node_modules/.bin/cap sync android
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
