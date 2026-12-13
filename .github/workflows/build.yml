@@ -68,7 +68,7 @@ jobs:
             printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Bihar FM Host HTML (Cover Art + Host Mute + HW Volume Stream Control + Background Live)
+      - name: Write Bihar FM Host HTML (Sync Listeners + Cover Art + Host Mute + HW Volume)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -186,29 +186,59 @@ jobs:
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0 12px;
+                padding: 0 10px;
+                gap: 8px;
                 z-index: 16;
               }
 
               .host-mute-label {
-                font-size: 0.78rem;
+                font-size: 0.76rem;
                 color: #999;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
               }
 
+              .host-top-actions {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-shrink: 0;
+              }
+
+              #syncListenersBtn {
+                background: #16232a;
+                border: 1px solid #234352;
+                color: #7de2ff;
+                padding: 6px 10px;
+                border-radius: 8px;
+                font-size: 0.74rem;
+                font-weight: 600;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                cursor: pointer;
+                transition: 0.2s;
+                flex-shrink: 0;
+              }
+
+              #syncListenersBtn:active,
+              #syncListenersBtn.syncing {
+                background: #2db8da;
+                color: #000;
+              }
+
               #hostMuteBtn {
                 background: #1d1d1d;
                 border: 1px solid #2f2f2f;
                 color: #f1f1f1;
-                padding: 6px 12px;
+                padding: 6px 10px;
                 border-radius: 8px;
-                font-size: 0.78rem;
+                font-size: 0.74rem;
                 font-weight: 600;
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
                 cursor: pointer;
                 transition: 0.2s;
                 flex-shrink: 0;
@@ -490,10 +520,16 @@ jobs:
 
             <div class="host-mute-bar">
               <span id="streamVolLabel" class="host-mute-label">Stream Vol: 80%</span>
-              <button id="hostMuteBtn" type="button" title="Mute/Unmute Host Speaker Only">
-                <i class="fa-solid fa-volume-high"></i>
-                <span>Host Mute</span>
-              </button>
+              <div class="host-top-actions">
+                <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
+                  <i class="fa-solid fa-arrows-rotate"></i>
+                  <span>Sync Listeners</span>
+                </button>
+                <button id="hostMuteBtn" type="button" title="Mute/Unmute Host Speaker Only">
+                  <i class="fa-solid fa-volume-high"></i>
+                  <span>Host Mute</span>
+                </button>
+              </div>
             </div>
 
             <div class="sidebar">
@@ -533,6 +569,7 @@ jobs:
               const qualityDisplay = document.getElementById("quality");
               const qualitySel = document.getElementById("qualitySel");
               const streamVolLabel = document.getElementById("streamVolLabel");
+              const syncListenersBtn = document.getElementById("syncListenersBtn");
               const hostMuteBtn = document.getElementById("hostMuteBtn");
               const rescanBtn = document.getElementById("rescanBtn");
               const playlistEl = document.getElementById("playlist");
@@ -549,6 +586,7 @@ jobs:
 
               let ws = null;
               let pcs = new Map();
+              let knownListeners = new Set();
               let tracksMeta = [];
               let currentIndex = -1;
               let isLiveActive = false;
@@ -627,6 +665,39 @@ jobs:
                   hostMuteBtn.classList.remove("muted");
                   hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i><span>Host Mute</span>';
                 }
+              };
+
+              async function syncAllListeners(forceReconnect = true) {
+                ensureAudioGraph();
+                syncListenersBtn.classList.add("syncing");
+                setTimeout(() => syncListenersBtn.classList.remove("syncing"), 700);
+
+                if (!ws || ws.readyState !== WebSocket.OPEN) {
+                  connectWS();
+                }
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
+                  ws.send(JSON.stringify({ type: "sync-listeners" }));
+                  ws.send(JSON.stringify({ type: "request-listeners" }));
+                  ws.send(JSON.stringify({ type: "broadcaster-ready" }));
+                }
+
+                const targetIds = new Set([...knownListeners, ...pcs.keys()]);
+                for (const id of targetIds) {
+                  if (!id) continue;
+                  try {
+                    await makePeer(id, forceReconnect);
+                  } catch (e) {}
+                }
+
+                peerCount = Math.max(peerCount, targetIds.size);
+                updateListenersUI();
+                sendCurrentMetadata();
+              }
+
+              syncListenersBtn.onclick = () => {
+                syncAllListeners(true);
               };
 
               async function autoScanLocalSongs() {
@@ -731,9 +802,11 @@ jobs:
                 ws.onopen = () => {
                   setStatusConnected(true);
                   ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
+                  ws.send(JSON.stringify({ type: "sync-listeners" }));
+                  ws.send(JSON.stringify({ type: "request-listeners" }));
                   if (isLiveActive) {
                     for (const id of Array.from(pcs.keys())) {
-                      makePeer(id).catch(() => {});
+                      makePeer(id, true).catch(() => {});
                     }
                     sendCurrentMetadata();
                   }
@@ -754,14 +827,39 @@ jobs:
                 };
               }
 
+              function ingestListenerIds(ids) {
+                if (!Array.isArray(ids)) return;
+                let added = false;
+                for (const rawId of ids) {
+                  const id = typeof rawId === "string" ? rawId : rawId?.id;
+                  if (id && !knownListeners.has(id)) {
+                    knownListeners.add(id);
+                    added = true;
+                  }
+                }
+                if (added || ids.length > 0) {
+                  peerCount = Math.max(peerCount, knownListeners.size);
+                  updateListenersUI();
+                }
+                if (isLiveActive) {
+                  for (const id of knownListeners) {
+                    makePeer(id, false).catch(() => {});
+                  }
+                }
+              }
+
               async function handleWSMessage(msg) {
                 if (!msg.type) return;
-                if (msg.type === "listener-joined") {
-                  peerCount++;
+                if (msg.type === "listeners-list" || msg.type === "active-listeners" || msg.type === "synced-listeners") {
+                  ingestListenerIds(msg.listeners || msg.ids || msg.payload || []);
+                } else if (msg.type === "listener-joined") {
+                  if (msg.id) knownListeners.add(msg.id);
+                  peerCount = Math.max(peerCount + 1, knownListeners.size);
                   updateListenersUI();
-                  if (msg.id && isLiveActive) await makePeer(msg.id);
+                  if (msg.id && isLiveActive) await makePeer(msg.id, false);
                 } else if (msg.type === "peer-left") {
-                  peerCount = Math.max(0, peerCount - 1);
+                  if (msg.id) knownListeners.delete(msg.id);
+                  peerCount = Math.max(0, Math.min(peerCount - 1, knownListeners.size || Math.max(0, peerCount - 1)));
                   updateListenersUI();
                   if (msg.id && pcs.has(msg.id)) {
                     try { pcs.get(msg.id).close(); } catch (e) {}
@@ -937,15 +1035,21 @@ jobs:
                 }
               };
 
-              async function makePeer(id) {
+              async function makePeer(id, forceRecreate = false) {
                 if (!id) return;
+                knownListeners.add(id);
                 if (pcs.has(id)) {
                   const existing = pcs.get(id);
-                  try {
-                    if (existing.iceConnectionState === "closed" || existing.connectionState === "closed") pcs.delete(id);
-                    else return;
-                  } catch (e) {
+                  if (forceRecreate) {
+                    try { existing.close(); } catch (e) {}
                     pcs.delete(id);
+                  } else {
+                    try {
+                      if (existing.iceConnectionState === "closed" || existing.connectionState === "closed") pcs.delete(id);
+                      else return;
+                    } catch (e) {
+                      pcs.delete(id);
+                    }
                   }
                 }
 
@@ -976,7 +1080,7 @@ jobs:
                       await sender.replaceTrack(currentTrack);
                       await setSenderBitrate(sender, currentBitrate);
                     } catch (e) {
-                      try { await makePeer(id); } catch (err) {}
+                      try { await makePeer(id, true); } catch (err) {}
                     }
                   } else {
                     try { pc.addTrack(currentTrack, localStream); } catch (e) {}
@@ -1027,8 +1131,13 @@ jobs:
                   }).catch(() => {});
                 }
                 await playSong(currentIndex === -1 ? 0 : currentIndex);
-                for (const id of Array.from(pcs.keys())) {
-                  try { await makePeer(id); } catch (e) {}
+                if (ws?.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: "sync-listeners" }));
+                  ws.send(JSON.stringify({ type: "request-listeners" }));
+                }
+                const targetIds = new Set([...knownListeners, ...pcs.keys()]);
+                for (const id of targetIds) {
+                  try { await makePeer(id, false); } catch (e) {}
                 }
               }
 
