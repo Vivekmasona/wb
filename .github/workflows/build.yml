@@ -65,7 +65,7 @@ jobs:
 
           mkdir -p dist
 
-      - name: Write BiharFM Live Radio HTML (Smart WS/WebRTC Keepalive + Minimal PiP)
+      - name: Write BiharFM Live Radio HTML (Smart WS/WebRTC Keepalive + Ripple PiP)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -424,18 +424,25 @@ jobs:
                 box-shadow: 0 0 0 3px rgba(255, 30, 45, 0.45), 0 4px 20px rgba(255, 30, 45, 0.65);
               }
 
-              /* Strict Minimal PiP: ONLY "Bihar FM" text and Play button */
-              body.pip-mode,
-              body.pip-mode .app-shell {
-                background: #09090b !important;
-                justify-content: center !important;
-                align-items: center !important;
+              /* PiP Mode: Girl SVG background + "Bihar FM" + "Developer: Vivek Masona" + Live Seconds + Ripple Play Button */
+              @keyframes pipLiveRipple {
+                0% {
+                  transform: scale(1);
+                  opacity: 0.85;
+                }
+                100% {
+                  transform: scale(1.95);
+                  opacity: 0;
+                }
               }
 
-              body.pip-mode .hero-artwork,
-              body.pip-mode .cyberpunk-lighting,
+              body.pip-mode #coverImg,
               body.pip-mode .bottom-fade,
-              body.pip-mode .top-header-layer,
+              body.pip-mode .brand-group,
+              body.pip-mode .live-pill,
+              body.pip-mode #roomBadge,
+              body.pip-mode #fullscreenBtn,
+              body.pip-mode .powered-by,
               body.pip-mode .now-playing-kicker,
               body.pip-mode .subtitle,
               body.pip-mode .pagination,
@@ -448,40 +455,112 @@ jobs:
                 display: none !important;
               }
 
+              body.pip-mode .hero-artwork,
+              body.pip-mode #silhouetteSvgArt {
+                display: block !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                border-radius: 0 !important;
+                border: none !important;
+              }
+
+              body.pip-mode .top-header-layer {
+                padding: 8px 10px 0 10px !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+              }
+
+              body.pip-mode .status-strip {
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                order: 2;
+              }
+
+              body.pip-mode .timer-pill {
+                display: inline-flex !important;
+                font-size: 0.68rem !important;
+                padding: 2px 7px !important;
+                background: rgba(12, 12, 16, 0.85) !important;
+                border: 1px solid rgba(255, 30, 45, 0.55) !important;
+                color: #ffffff !important;
+              }
+
+              body.pip-mode .credits-strip {
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                order: 1;
+              }
+
+              body.pip-mode .dev-animated-name {
+                display: inline-block !important;
+                font-size: 0.64rem !important;
+                color: #ff6b75 !important;
+                text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+              }
+
               body.pip-mode #playIcon {
                 display: block !important;
               }
 
               body.pip-mode .content-layer {
-                width: 100%;
-                padding: 12px 16px;
-                gap: 12px;
-                align-items: center;
-                justify-content: center;
-                text-align: center;
+                width: 100% !important;
+                max-width: none !important;
+                margin: auto 0 10px 0 !important;
+                padding: 6px 12px !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                gap: 8px !important;
+                align-items: center !important;
+                justify-content: flex-end !important;
+                text-align: center !important;
               }
 
               body.pip-mode .headline {
-                font-size: 1.05rem;
-                margin: 0;
-                color: #ff4b63;
+                font-size: 1rem !important;
+                margin: 0 !important;
+                color: #ff4b63 !important;
+                text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
               }
 
               body.pip-mode .bottom-nav {
-                justify-content: center;
-                width: auto;
+                justify-content: center !important;
+                width: auto !important;
               }
 
               body.pip-mode .nav-pill-group {
-                padding: 0;
-                background: transparent;
-                border: none;
-                box-shadow: none;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
               }
 
               body.pip-mode .circle-btn.btn-play {
-                width: 46px;
-                height: 46px;
+                width: 42px !important;
+                height: 42px !important;
+                overflow: visible !important;
+              }
+
+              body.pip-mode .circle-btn.btn-play::before,
+              body.pip-mode .circle-btn.btn-play::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: 999px;
+                border: 2px solid #ff1e2d;
+                background: rgba(255, 30, 45, 0.25);
+                animation: pipLiveRipple 1.6s ease-out infinite;
+                pointer-events: none;
+              }
+
+              body.pip-mode .circle-btn.btn-play::after {
+                animation-delay: 0.8s;
               }
 
               @media (min-width: 700px) and (max-width: 1099px) {
@@ -1497,7 +1576,7 @@ jobs:
 
                   Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
                       .setContentTitle("Bihar FM")
-                      .setContentText("Live stream active")
+                      .setContentText("Live stream active • Developer: Vivek Masona")
                       .setSmallIcon(android.R.drawable.ic_media_play)
                       .setContentIntent(pi)
                       .setOngoing(true)
