@@ -585,6 +585,7 @@ jobs:
               const player = document.getElementById("player");
 
               let ws = null;
+              let wsPingTimer = null;
               let pcs = new Map();
               let knownListeners = new Set();
               let tracksMeta = [];
@@ -605,6 +606,20 @@ jobs:
               let micGain = null;
               let hostMonitorGain = null;
               let streamDest = null;
+
+              function startWsHeartbeat() {
+                clearInterval(wsPingTimer);
+                wsPingTimer = setInterval(() => {
+                  if (ws && ws.readyState === WebSocket.OPEN) {
+                    try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) {}
+                  }
+                }, 25000);
+              }
+
+              function stopWsHeartbeat() {
+                clearInterval(wsPingTimer);
+                wsPingTimer = null;
+              }
 
               function applyStreamVolume(val) {
                 const clamped = Math.max(0, Math.min(1, Number(val) || 0));
@@ -795,6 +810,15 @@ jobs:
                 }
               });
 
+              setInterval(() => {
+                if (audioCtx && audioCtx.state === "suspended" && !player.paused) {
+                  audioCtx.resume().catch(() => {});
+                }
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) {
+                  connectWS();
+                }
+              }, 15000);
+
               function connectWS() {
                 if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
                 ws = new WebSocket(WS_URL);
@@ -802,6 +826,7 @@ jobs:
 
                 ws.onopen = () => {
                   setStatusConnected(true);
+                  startWsHeartbeat();
                   ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
                   ws.send(JSON.stringify({ type: "sync-listeners" }));
                   ws.send(JSON.stringify({ type: "request-listeners" }));
@@ -814,6 +839,7 @@ jobs:
                 };
 
                 ws.onclose = () => {
+                  stopWsHeartbeat();
                   setStatusConnected(false);
                   setTimeout(connectWS, 2000);
                 };
@@ -850,7 +876,7 @@ jobs:
               }
 
               async function handleWSMessage(msg) {
-                if (!msg.type) return;
+                if (!msg.type || msg.type === "pong") return;
                 if (msg.type === "listeners-list" || msg.type === "active-listeners" || msg.type === "synced-listeners") {
                   ingestListenerIds(msg.listeners || msg.ids || msg.payload || []);
                 } else if (msg.type === "listener-joined") {
@@ -895,6 +921,7 @@ jobs:
               reconnectBtn.onclick = () => {
                 setStatusLoading(true);
                 setStatusConnected(false);
+                stopWsHeartbeat();
                 if (ws) try { ws.close(); } catch (e) {}
                 setTimeout(connectWS, 900);
               };
@@ -1058,6 +1085,15 @@ jobs:
                 pcs.set(id, pc);
                 try { if (currentTrack && localStream) pc.addTrack(currentTrack, localStream); } catch (e) {}
 
+                pc.onconnectionstatechange = () => {
+                  if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+                    pcs.delete(id);
+                    if (isLiveActive && ws && ws.readyState === WebSocket.OPEN) {
+                      setTimeout(() => makePeer(id, true).catch(() => {}), 1500);
+                    }
+                  }
+                };
+
                 pc.onicecandidate = e => {
                   if (e.candidate && ws?.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: "candidate", target: id, payload: e.candidate }));
@@ -1159,6 +1195,7 @@ jobs:
               }
 
               window.addEventListener("beforeunload", () => {
+                stopWsHeartbeat();
                 try { ws?.close(); } catch (e) {}
                 pcs.forEach(pc => { try { pc.close(); } catch (e) {} });
               });
