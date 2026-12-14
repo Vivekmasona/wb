@@ -65,21 +65,27 @@ jobs:
 
           mkdir -p dist
 
-      - name: Write BiharFM Live Radio HTML (Clean Credits + Fullscreen No-Status-Bar + Ripple PiP)
+      - name: Write BiharFM Live Radio HTML (Glitch-Free Title/Poster + PiP Mode)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
-          <!doctype html>
+          <!DOCTYPE html>
           <html lang="en">
           <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
             <title>BiharFM Live Radio</title>
+
+            <!-- PWA Setup -->
             <link rel="manifest" href="manifest.json" />
             <link rel="apple-touch-icon" href="192.png" />
+
+            <!-- Performance Hints -->
             <link rel="preconnect" href="wss://fmconnector.onrender.com" />
             <link rel="preload" as="image" href="1000299222.jpg" />
+
             <style>
+              /* Base Reset & Typography */
               * {
                 box-sizing: border-box;
                 -webkit-tap-highlight-color: transparent;
@@ -98,6 +104,7 @@ jobs:
                 user-select: none;
               }
 
+              /* Full-Screen App Shell */
               .app-shell {
                 position: fixed;
                 inset: 0;
@@ -111,6 +118,7 @@ jobs:
                 justify-content: space-between;
               }
 
+              /* Fullscreen Hero Artwork Layer */
               .hero-artwork {
                 position: absolute;
                 inset: 0;
@@ -131,6 +139,7 @@ jobs:
                 filter: contrast(1.06) saturate(1.12) brightness(0.95);
               }
 
+              /* Moody Grayscale Spotlight & Crimson Headphone Rim Overlay */
               .cyberpunk-lighting {
                 position: absolute;
                 inset: 0;
@@ -142,6 +151,7 @@ jobs:
                 z-index: 3;
               }
 
+              /* Smooth Bottom Vignette Fade for Crisp Typography */
               .bottom-fade {
                 position: absolute;
                 left: 0;
@@ -159,11 +169,12 @@ jobs:
                 pointer-events: none;
               }
 
+              /* Top Solid/Translucent Status & Credits Header */
               .top-header-layer {
                 position: relative;
                 z-index: 10;
                 width: 100%;
-                padding: 14px 18px 8px 18px;
+                padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 8px 18px;
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
@@ -210,13 +221,13 @@ jobs:
 
               .timer-pill {
                 font-size: 0.72rem;
-                font-weight: 700;
+                font-weight: 600;
                 font-variant-numeric: tabular-nums;
                 color: #e4e4e7;
-                padding: 3px 9px;
+                padding: 3px 8px;
                 border-radius: 999px;
                 background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.14);
+                border: 1px solid rgba(255, 255, 255, 0.12);
               }
 
               .live-pill {
@@ -267,6 +278,7 @@ jobs:
                 color: #ff6b75;
               }
 
+              /* Static Crisp Developer & Powered By Strip */
               .credits-strip {
                 display: flex;
                 align-items: center;
@@ -298,11 +310,12 @@ jobs:
                 font-weight: 700;
               }
 
+              /* Foreground Bottom Content Container */
               .content-layer {
                 position: relative;
                 z-index: 10;
                 width: 100%;
-                padding: 0 22px 24px 22px;
+                padding: 0 22px calc(28px + env(safe-area-inset-bottom, 0px)) 22px;
                 display: flex;
                 flex-direction: column;
                 gap: 24px;
@@ -320,6 +333,7 @@ jobs:
                 margin-bottom: 6px;
               }
 
+              /* Steady Rock-Solid Typography */
               .text-block {
                 opacity: 1;
               }
@@ -347,6 +361,7 @@ jobs:
                 overflow-wrap: break-word;
               }
 
+              /* Bottom Navigation Bar */
               .bottom-nav {
                 display: flex;
                 align-items: center;
@@ -355,6 +370,7 @@ jobs:
                 gap: 12px;
               }
 
+              /* Pagination Dots & Active Crimson Pill */
               .pagination {
                 display: flex;
                 align-items: center;
@@ -377,6 +393,7 @@ jobs:
                 background: linear-gradient(90deg, #ff1e2d 0%, #e60023 60%, #ff5c67 100%);
               }
 
+              /* Pill Container for Manual Slide Controls + Play/Pause Button */
               .nav-pill-group {
                 display: flex;
                 align-items: center;
@@ -388,6 +405,7 @@ jobs:
                 box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
               }
 
+              /* Circular Action Buttons */
               .circle-btn {
                 width: 56px;
                 height: 56px;
@@ -404,6 +422,7 @@ jobs:
                 transform: scale(0.95);
               }
 
+              /* Manual Prev/Next Slide Buttons */
               .btn-slide-nav {
                 width: 44px;
                 height: 44px;
@@ -417,6 +436,7 @@ jobs:
                 border-color: rgba(255, 255, 255, 0.45);
               }
 
+              /* Play/Pause Button (Vibrant Crimson-Red Gradient) */
               .btn-play {
                 border: none;
                 background: linear-gradient(135deg, #ff1e2d 0%, #d90429 60%, #ff4d5a 100%);
@@ -428,7 +448,7 @@ jobs:
                 box-shadow: 0 0 0 3px rgba(255, 30, 45, 0.45), 0 4px 20px rgba(255, 30, 45, 0.65);
               }
 
-              /* PiP Mode: Girl SVG background + White "Dev Vivek Masona" + Bordered Live Seconds + "Bihar FM" + Ripple Play Button */
+              /* PiP Mode Styling */
               @keyframes pipLiveRipple {
                 0% {
                   transform: scale(1);
@@ -574,6 +594,9 @@ jobs:
                 animation-delay: 0.8s;
               }
 
+              /* =========================================================================
+                 TABLET LOOK (700px - 1099px): Split Studio Stage + Solid Dark Console
+                 ========================================================================= */
               @media (min-width: 700px) and (max-width: 1099px) {
                 .app-shell {
                   background:
@@ -581,10 +604,26 @@ jobs:
                     radial-gradient(circle at 78% 72%, rgba(92, 225, 230, 0.1), transparent 48%),
                     #09090d;
                 }
-                .top-header-layer { padding: 22px 28px 10px 28px; }
-                .status-strip { padding: 10px 18px; background: rgba(18, 18, 24, 0.92); border-color: rgba(255, 255, 255, 0.16); }
-                .brand-title { font-size: 1.08rem; }
-                .fullscreen-pill-btn { width: 34px; height: 34px; }
+
+                .top-header-layer {
+                  padding: 22px 28px 10px 28px;
+                }
+
+                .status-strip {
+                  padding: 10px 18px;
+                  background: rgba(18, 18, 24, 0.92);
+                  border-color: rgba(255, 255, 255, 0.16);
+                }
+
+                .brand-title {
+                  font-size: 1.08rem;
+                }
+
+                .fullscreen-pill-btn {
+                  width: 34px;
+                  height: 34px;
+                }
+
                 .hero-artwork {
                   inset: 84px 28px 250px 28px;
                   width: calc(100% - 56px);
@@ -594,8 +633,15 @@ jobs:
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
                 }
-                .hero-image { object-position: center 16%; }
-                .bottom-fade { display: none; }
+
+                .hero-image {
+                  object-position: center 16%;
+                }
+
+                .bottom-fade {
+                  display: none;
+                }
+
                 .content-layer {
                   width: calc(100% - 56px);
                   margin: 0 auto 24px auto;
@@ -606,10 +652,20 @@ jobs:
                   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
                   gap: 18px;
                 }
-                .headline { font-size: clamp(2.1rem, 4vw, 2.7rem); }
-                .subtitle { max-width: 620px; font-size: 1rem; }
+
+                .headline {
+                  font-size: clamp(2.1rem, 4vw, 2.7rem);
+                }
+
+                .subtitle {
+                  max-width: 620px;
+                  font-size: 1rem;
+                }
               }
 
+              /* =========================================================================
+                 LAPTOP & COMPUTER LOOK (1100px - 1799px): Widescreen Dual-Pane Studio Deck
+                 ========================================================================= */
               @media (min-width: 1100px) and (max-width: 1799px) {
                 .app-shell {
                   background:
@@ -617,73 +673,235 @@ jobs:
                     radial-gradient(circle at 22% 75%, rgba(92, 225, 230, 0.12), transparent 46%),
                     #07070a;
                 }
-                .top-header-layer { flex-direction: row; align-items: center; justify-content: space-between; padding: 24px 44px 12px 44px; }
-                .status-strip { flex: 1; max-width: 560px; padding: 10px 18px; background: rgba(18, 18, 24, 0.92); }
-                .brand-title { font-size: 1.12rem; }
-                .fullscreen-pill-btn { width: 34px; height: 34px; }
-                .credits-strip { gap: 18px; padding: 8px 16px; border-radius: 999px; background: rgba(18, 18, 24, 0.9); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 0.82rem; }
+
+                .top-header-layer {
+                  flex-direction: row;
+                  align-items: center;
+                  justify-content: space-between;
+                  padding: 24px 44px 12px 44px;
+                }
+
+                .status-strip {
+                  flex: 1;
+                  max-width: 560px;
+                  padding: 10px 18px;
+                  background: rgba(18, 18, 24, 0.92);
+                }
+
+                .brand-title {
+                  font-size: 1.12rem;
+                }
+
+                .fullscreen-pill-btn {
+                  width: 34px;
+                  height: 34px;
+                }
+
+                .credits-strip {
+                  gap: 18px;
+                  padding: 8px 16px;
+                  border-radius: 999px;
+                  background: rgba(18, 18, 24, 0.9);
+                  border: 1px solid rgba(255, 255, 255, 0.14);
+                  font-size: 0.82rem;
+                }
+
                 .hero-artwork {
-                  top: 86px; right: 44px; bottom: 36px; left: auto;
-                  width: min(46vw, 640px); height: calc(100% - 122px);
-                  border-radius: 36px; overflow: hidden;
+                  top: 86px;
+                  right: 44px;
+                  bottom: 36px;
+                  left: auto;
+                  width: min(46vw, 640px);
+                  height: calc(100% - 122px);
+                  border-radius: 36px;
+                  overflow: hidden;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85);
                 }
-                .hero-image { object-position: center 15%; }
+
+                .hero-image {
+                  object-position: center 15%;
+                }
+
                 .cyberpunk-lighting {
                   background:
                     radial-gradient(circle at 50% 30%, rgba(255, 30, 45, 0.24) 0%, transparent 45%),
                     linear-gradient(180deg, rgba(14, 14, 18, 0.35) 0%, rgba(12, 12, 15, 0.1) 50%, rgba(8, 8, 11, 0.78) 100%);
                 }
-                .bottom-fade { display: none; }
+
+                .bottom-fade {
+                  display: none;
+                }
+
                 .content-layer {
                   width: calc(100% - min(46vw, 640px) - 116px);
-                  max-width: 720px; margin: auto 0 36px 44px; padding: 36px 40px;
-                  border-radius: 36px; background: rgba(16, 16, 22, 0.94);
+                  max-width: 720px;
+                  margin: auto 0 36px 44px;
+                  padding: 36px 40px;
+                  border-radius: 36px;
+                  background: rgba(16, 16, 22, 0.94);
                   border: 1px solid rgba(255, 255, 255, 0.16);
-                  box-shadow: 0 25px 75px rgba(0, 0, 0, 0.8); gap: 28px;
+                  box-shadow: 0 25px 75px rgba(0, 0, 0, 0.8);
+                  gap: 28px;
                 }
-                .now-playing-kicker { font-size: 0.82rem; letter-spacing: 0.1em; margin-bottom: 10px; }
-                .headline { font-size: clamp(2.6rem, 3.6vw, 3.6rem); line-height: 1.1; margin-bottom: 14px; }
-                .subtitle { font-size: 1.06rem; line-height: 1.6; max-width: 580px; }
-                .btn-slide-nav { width: 52px; height: 52px; }
-                .circle-btn.btn-play { width: 66px; height: 66px; }
+
+                .now-playing-kicker {
+                  font-size: 0.82rem;
+                  letter-spacing: 0.1em;
+                  margin-bottom: 10px;
+                }
+
+                .headline {
+                  font-size: clamp(2.6rem, 3.6vw, 3.6rem);
+                  line-height: 1.1;
+                  margin-bottom: 14px;
+                }
+
+                .subtitle {
+                  font-size: 1.06rem;
+                  line-height: 1.6;
+                  max-width: 580px;
+                }
+
+                .btn-slide-nav {
+                  width: 52px;
+                  height: 52px;
+                }
+
+                .circle-btn.btn-play {
+                  width: 66px;
+                  height: 66px;
+                }
               }
 
+              /* =========================================================================
+                 SMART TV / BIG SCREEN LOOK (1800px+): Flicker-Free Cinema Broadcast Stage
+                 ========================================================================= */
               @media (min-width: 1800px) {
-                .app-shell { background: #060609; }
-                .top-header-layer { flex-direction: row; align-items: center; justify-content: space-between; padding: 36px 68px 16px 68px; }
-                .status-strip { max-width: 800px; padding: 14px 26px; gap: 16px; background: #121218; }
-                .brand-title { font-size: 1.45rem; }
-                .timer-pill, .live-pill { font-size: 0.95rem; padding: 6px 14px; }
-                .fullscreen-pill-btn { width: 44px; height: 44px; }
-                .fullscreen-pill-btn svg { width: 20px; height: 20px; }
-                .credits-strip { gap: 24px; padding: 12px 24px; border-radius: 999px; background: #121218; border: 1px solid rgba(255, 255, 255, 0.16); font-size: 1rem; }
+                .app-shell {
+                  background: #060609;
+                }
+
+                .top-header-layer {
+                  flex-direction: row;
+                  align-items: center;
+                  justify-content: space-between;
+                  padding: 36px 68px 16px 68px;
+                }
+
+                .status-strip {
+                  max-width: 800px;
+                  padding: 14px 26px;
+                  gap: 16px;
+                  background: #121218;
+                }
+
+                .brand-title {
+                  font-size: 1.45rem;
+                }
+
+                .timer-pill, .live-pill {
+                  font-size: 0.95rem;
+                  padding: 6px 14px;
+                }
+
+                .fullscreen-pill-btn {
+                  width: 44px;
+                  height: 44px;
+                }
+
+                .fullscreen-pill-btn svg {
+                  width: 20px;
+                  height: 20px;
+                }
+
+                .credits-strip {
+                  gap: 24px;
+                  padding: 12px 24px;
+                  border-radius: 999px;
+                  background: #121218;
+                  border: 1px solid rgba(255, 255, 255, 0.16);
+                  font-size: 1rem;
+                }
+
                 .hero-artwork {
-                  top: 118px; right: 68px; bottom: 56px; left: auto;
-                  width: 46vw; height: calc(100% - 174px); border-radius: 44px;
-                  overflow: hidden; border: 2px solid rgba(255, 30, 45, 0.35);
+                  top: 118px;
+                  right: 68px;
+                  bottom: 56px;
+                  left: auto;
+                  width: 46vw;
+                  height: calc(100% - 174px);
+                  border-radius: 44px;
+                  overflow: hidden;
+                  border: 2px solid rgba(255, 30, 45, 0.35);
                 }
-                .hero-image { object-position: center 14%; }
-                .bottom-fade { display: none; }
+
+                .hero-image {
+                  object-position: center 14%;
+                }
+
+                .bottom-fade {
+                  display: none;
+                }
+
                 .content-layer {
-                  width: calc(48vw - 110px); max-width: none; margin: auto 0 56px 68px;
-                  padding: 48px 54px; border-radius: 44px; background: #111117;
-                  border: 1px solid rgba(255, 255, 255, 0.18); gap: 36px;
+                  width: calc(48vw - 110px);
+                  max-width: none;
+                  margin: auto 0 56px 68px;
+                  padding: 48px 54px;
+                  border-radius: 44px;
+                  background: #111117;
+                  border: 1px solid rgba(255, 255, 255, 0.18);
+                  gap: 36px;
                 }
-                .now-playing-kicker { font-size: 1.05rem; letter-spacing: 0.12em; margin-bottom: 14px; }
-                .headline { font-size: 4.5rem; line-height: 1.08; margin-bottom: 18px; }
-                .subtitle { font-size: 1.45rem; line-height: 1.55; max-width: 820px; }
-                .dot-btn { height: 15px; width: 15px; }
-                .dot-btn.active { width: 52px; }
-                .btn-slide-nav { width: 66px; height: 66px; }
-                .circle-btn.btn-play { width: 84px; height: 84px; }
-                .circle-btn svg { width: 34px; height: 34px; }
+
+                .now-playing-kicker {
+                  font-size: 1.05rem;
+                  letter-spacing: 0.12em;
+                  margin-bottom: 14px;
+                }
+
+                .headline {
+                  font-size: 4.5rem;
+                  line-height: 1.08;
+                  margin-bottom: 18px;
+                }
+
+                .subtitle {
+                  font-size: 1.45rem;
+                  line-height: 1.55;
+                  max-width: 820px;
+                }
+
+                .dot-btn {
+                  height: 15px;
+                  width: 15px;
+                }
+
+                .dot-btn.active {
+                  width: 52px;
+                }
+
+                .btn-slide-nav {
+                  width: 66px;
+                  height: 66px;
+                }
+
+                .circle-btn.btn-play {
+                  width: 84px;
+                  height: 84px;
+                }
+
+                .circle-btn svg {
+                  width: 34px;
+                  height: 34px;
+                }
               }
 
+              /* Toast Notification */
               .toast-banner {
                 position: absolute;
-                top: 76px;
+                top: calc(86px + env(safe-area-inset-top, 0px));
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 30;
@@ -700,8 +918,11 @@ jobs:
                 pointer-events: none;
               }
 
-              .toast-banner.show { display: block; }
+              .toast-banner.show {
+                display: block;
+              }
 
+              /* Retry Overlay */
               #retryOverlay {
                 position: fixed;
                 inset: 0;
@@ -727,6 +948,7 @@ jobs:
                 cursor: pointer;
               }
 
+              /* Longpress Dashboard Popup */
               .longpress-popup {
                 position: fixed;
                 left: 50%;
@@ -745,21 +967,62 @@ jobs:
                 color: #ffffff;
               }
 
-              .longpress-popup.show { display: flex; }
-
-              .longpress-popup h4 { margin: 0; font-size: 1rem; font-weight: 700; color: #ff3b47; }
-              .longpress-popup p { margin: 0; font-size: 0.82rem; color: rgba(212, 212, 216, 0.78); }
-              .longpress-popup input {
-                margin-top: 6px; width: 100%; padding: 10px 12px; border-radius: 12px;
-                border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
-                color: #ffffff; font-size: 0.9rem; outline: none;
+              .longpress-popup.show {
+                display: flex;
               }
 
-              .lp-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
-              .lp-actions button { padding: 8px 16px; border-radius: 999px; border: none; cursor: pointer; font-weight: 600; font-size: 0.82rem; }
-              .lp-cancel { background: rgba(255, 255, 255, 0.1); color: #d4d4d8; }
-              .lp-submit { background: linear-gradient(135deg, #ff1e2d 0%, #d90429 100%); color: #fff; }
+              .longpress-popup h4 {
+                margin: 0;
+                font-size: 1rem;
+                font-weight: 700;
+                color: #ff3b47;
+              }
 
+              .longpress-popup p {
+                margin: 0;
+                font-size: 0.82rem;
+                color: rgba(212, 212, 216, 0.78);
+              }
+
+              .longpress-popup input {
+                margin-top: 6px;
+                width: 100%;
+                padding: 10px 12px;
+                border-radius: 12px;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: rgba(255, 255, 255, 0.06);
+                color: #ffffff;
+                font-size: 0.9rem;
+                outline: none;
+              }
+
+              .lp-actions {
+                display: flex;
+                gap: 8px;
+                margin-top: 10px;
+                justify-content: flex-end;
+              }
+
+              .lp-actions button {
+                padding: 8px 16px;
+                border-radius: 999px;
+                border: none;
+                cursor: pointer;
+                font-weight: 600;
+                font-size: 0.82rem;
+              }
+
+              .lp-cancel {
+                background: rgba(255, 255, 255, 0.1);
+                color: #d4d4d8;
+              }
+
+              .lp-submit {
+                background: linear-gradient(135deg, #ff1e2d 0%, #d90429 100%);
+                color: #fff;
+              }
+
+              /* Install Popup */
               .install-popup {
                 position: fixed;
                 bottom: 16px;
@@ -779,28 +1042,64 @@ jobs:
                 text-align: center;
               }
 
-              .install-popup.show { display: flex; }
-              .install-popup h3 { font-size: 1rem; font-weight: 700; margin: 0 0 4px 0; color: #ff3b47; }
-              .install-popup p { font-size: 0.82rem; color: rgba(212, 212, 216, 0.78); margin: 0 0 12px 0; }
+              .install-popup.show {
+                display: flex;
+              }
+
+              .install-popup h3 {
+                font-size: 1rem;
+                font-weight: 700;
+                margin: 0 0 4px 0;
+                color: #ff3b47;
+              }
+
+              .install-popup p {
+                font-size: 0.82rem;
+                color: rgba(212, 212, 216, 0.78);
+                margin: 0 0 12px 0;
+              }
+
               .install-btn {
                 background: linear-gradient(135deg, #ff1e2d 0%, #d90429 100%);
-                color: #fff; border: none; outline: none; border-radius: 999px;
-                padding: 9px 22px; font-weight: 600; font-size: 0.85rem; cursor: pointer;
+                color: #fff;
+                border: none;
+                outline: none;
+                border-radius: 999px;
+                padding: 9px 22px;
+                font-weight: 600;
+                font-size: 0.85rem;
+                cursor: pointer;
               }
+
               .close-install {
-                position: absolute; top: 10px; right: 16px; color: rgba(212, 212, 216, 0.7);
-                cursor: pointer; font-size: 20px; line-height: 1;
+                position: absolute;
+                top: 10px;
+                right: 16px;
+                color: rgba(212, 212, 216, 0.7);
+                cursor: pointer;
+                font-size: 20px;
+                line-height: 1;
               }
             </style>
           </head>
           <body>
+            <!-- Full-Screen Adaptive Live Radio Container (Phone, Tablet, Laptop/PC & Smart TV) -->
             <main class="app-shell" id="appShell" aria-label="BiharFM Live Radio">
-              <div class="toast-banner" id="toastBanner" role="status">Syncing live stream...</div>
+              <!-- Subtle Status Toast -->
+              <div class="toast-banner" id="toastBanner" role="status">
+                Syncing live stream...
+              </div>
 
+              <!-- Fullscreen / Framed Hero Artwork Layer -->
               <div class="hero-artwork" id="heroArtwork">
-                <svg id="silhouetteSvgArt" viewBox="0 0 412 860" preserveAspectRatio="xMidYMid slice"
+                <!-- Sleek Monochrome Left-Facing Side-Profile Vector Illustration with Glowing Crimson Headphone Ring -->
+                <svg
+                  id="silhouetteSvgArt"
+                  viewBox="0 0 412 860"
+                  preserveAspectRatio="xMidYMid slice"
                   style="display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;"
-                  xmlns="http://www.w3.org/2000/svg">
+                  xmlns="http://www.w3.org/2000/svg"
+                >
                   <defs>
                     <radialGradient id="graySpotlight" cx="50%" cy="34%" r="58%">
                       <stop offset="0%" stop-color="#8b8b90" />
@@ -819,15 +1118,29 @@ jobs:
                       <stop offset="100%" stop-color="#1a1a1d" />
                     </linearGradient>
                   </defs>
+
                   <rect width="412" height="860" fill="url(#graySpotlight)" />
                   <rect width="412" height="860" fill="url(#headphoneRedHalo)" />
-                  <path d="M 134 198 C 122 216, 120 232, 127 248 C 122 264, 108 282, 107 294 C 106 303, 114 306, 121 308 C 117 314, 114 319, 118 324 C 116 329, 119 334, 125 337 C 126 352, 130 370, 144 377 C 158 383, 174 376, 190 368 L 194 422 L 154 448 L 236 448 L 222 330 L 210 185 Z" fill="url(#faceShade)" />
+
+                  <path
+                    d="M 134 198 C 122 216, 120 232, 127 248 C 122 264, 108 282, 107 294 C 106 303, 114 306, 121 308 C 117 314, 114 319, 118 324 C 116 329, 119 334, 125 337 C 126 352, 130 370, 144 377 C 158 383, 174 376, 190 368 L 194 422 L 154 448 L 236 448 L 222 330 L 210 185 Z"
+                    fill="url(#faceShade)"
+                  />
                   <path d="M 122 246 Q 134 242 146 247" fill="none" stroke="#141416" stroke-width="5.5" stroke-linecap="round" />
                   <path d="M 124 263 Q 134 268 143 263" fill="none" stroke="#111113" stroke-width="3" stroke-linecap="round" />
                   <circle cx="131" cy="272" r="3" fill="#ff1e2d" opacity="0.9" />
                   <path d="M 118 323 Q 127 325 135 322" fill="none" stroke="#222226" stroke-width="2.2" stroke-linecap="round" />
-                  <path d="M 164 428 C 134 468, 112 528, 92 612 C 78 672, 68 745, 62 860 L 342 860 C 336 740, 344 635, 326 545 C 312 478, 286 435, 254 405 Z" fill="#121215" />
-                  <path d="M 118 172 C 136 122, 186 96, 238 106 C 284 115, 308 164, 316 218 C 324 272, 314 316, 336 358 C 354 392, 344 432, 358 474 C 372 516, 358 564, 374 612 C 384 645, 368 688, 384 732 C 362 702, 352 664, 354 624 C 338 584, 336 534, 342 486 C 324 446, 314 396, 312 346 C 288 378, 266 418, 262 468 C 242 426, 224 388, 202 362 C 182 384, 168 416, 174 448 C 154 434, 146 406, 162 378 C 178 352, 186 322, 178 286 C 162 262, 142 232, 122 198 Z" fill="#0d0d0f" />
+
+                  <path
+                    d="M 164 428 C 134 468, 112 528, 92 612 C 78 672, 68 745, 62 860 L 342 860 C 336 740, 344 635, 326 545 C 312 478, 286 435, 254 405 Z"
+                    fill="#121215"
+                  />
+
+                  <path
+                    d="M 118 172 C 136 122, 186 96, 238 106 C 284 115, 308 164, 316 218 C 324 272, 314 316, 336 358 C 354 392, 344 432, 358 474 C 372 516, 358 564, 374 612 C 384 645, 368 688, 384 732 C 362 702, 352 664, 354 624 C 338 584, 336 534, 342 486 C 324 446, 314 396, 312 346 C 288 378, 266 418, 262 468 C 242 426, 224 388, 202 362 C 182 384, 168 416, 174 448 C 154 434, 146 406, 162 378 C 178 352, 186 322, 178 286 C 162 262, 142 232, 122 198 Z"
+                    fill="#0d0d0f"
+                  />
+
                   <g fill="none" stroke-linecap="round">
                     <path d="M 126 164 C 136 206, 156 244, 184 276" stroke="#ff1e2d" stroke-width="1.8" opacity="0.82" />
                     <path d="M 134 156 C 146 198, 166 236, 192 268" stroke="#ff1e2d" stroke-width="1.2" opacity="0.58" />
@@ -838,22 +1151,44 @@ jobs:
                     <path d="M 332 456 C 362 496, 356 552, 382 598 C 402 634, 386 684, 404 724" stroke="#18181b" stroke-width="1.4" />
                     <path d="M 164 492 C 134 554, 112 634, 96 742" stroke="#3f3f46" stroke-width="1.2" opacity="0.6" />
                   </g>
-                  <path d="M 192 94 L 222 90 L 234 186 L 204 190 Z" fill="#111114" stroke="#27272a" stroke-width="1.5" />
+
+                  <path
+                    d="M 192 94 L 222 90 L 234 186 L 204 190 Z"
+                    fill="#111114"
+                    stroke="#27272a"
+                    stroke-width="1.5"
+                  />
                   <rect x="202" y="166" width="32" height="22" rx="4" fill="#16161a" stroke="#2e2e34" stroke-width="1.2" />
+
                   <g>
                     <ellipse cx="222" cy="252" rx="34" ry="48" fill="#101013" stroke="#ff1e2d" stroke-width="2.4" />
                     <ellipse cx="222" cy="252" rx="26" ry="38" fill="#0c0c0e" stroke="#ff1e2d" stroke-width="4" />
                     <ellipse cx="222" cy="252" rx="18" ry="27" fill="#141417" />
                   </g>
-                  <path d="M 222 300 L 222 314 C 224 342, 232 372, 224 402 C 216 432, 188 456, 168 486" fill="none" stroke="#ff1e2d" stroke-width="2" stroke-linecap="round" />
+
+                  <path
+                    d="M 222 300 L 222 314 C 224 342, 232 372, 224 402 C 216 432, 188 456, 168 486"
+                    fill="none"
+                    stroke="#ff1e2d"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
                 </svg>
 
-                <img id="coverImg" class="hero-image" src="1000299222.jpg" alt="BiharFM Live Artwork" />
+                <!-- Default & Stream Track Artwork Image -->
+                <img
+                  id="coverImg"
+                  class="hero-image"
+                  src="1000299222.jpg"
+                  alt="BiharFM Live Artwork"
+                />
               </div>
 
+              <!-- Atmospheric Lighting & Bottom Vignette Fade -->
               <div class="cyberpunk-lighting" aria-hidden="true"></div>
               <div class="bottom-fade" aria-hidden="true"></div>
 
+              <!-- Top Solid Status & Credits Header -->
               <header class="top-header-layer">
                 <div class="status-strip">
                   <div class="brand-group">
@@ -865,7 +1200,13 @@ jobs:
                       <span class="live-dot"></span>
                       <span id="connText">Connecting</span>
                     </div>
-                    <button type="button" class="fullscreen-pill-btn" id="fullscreenBtn" aria-label="Toggle Full Screen" title="Toggle Full Screen">
+                    <button
+                      type="button"
+                      class="fullscreen-pill-btn"
+                      id="fullscreenBtn"
+                      aria-label="Toggle Full Screen"
+                      title="Toggle Full Screen"
+                    >
                       <svg id="fsExpandIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="15 3 21 3 21 9"></polyline>
                         <polyline points="9 21 3 21 3 15"></polyline>
@@ -883,11 +1224,12 @@ jobs:
                 </div>
 
                 <div class="credits-strip">
-                  <div class="dev-animated-name">Dev <strong>Vivek Masona</strong></div>
+                  <div class="dev-animated-name">Developer: <strong>Vivek Masona</strong></div>
                   <div class="powered-by">Powered by <strong>Vidofy</strong></div>
                 </div>
               </header>
 
+              <!-- Bottom Foreground Content & Manual Slide + Play/Pause Controls -->
               <section class="content-layer">
                 <div class="text-block" id="textBlock">
                   <div class="now-playing-kicker" id="slideKicker">BiharFM • 24/7 Live Radio</div>
@@ -899,29 +1241,75 @@ jobs:
 
                 <nav class="bottom-nav" aria-label="Manual slide controls and audio player">
                   <div class="pagination" id="paginationDots" role="tablist" aria-label="Manual BiharFM slides">
-                    <button type="button" class="dot-btn" data-slide="0" aria-label="Slide 1: Live Vibe" aria-selected="false"></button>
-                    <button type="button" class="dot-btn active" data-slide="1" aria-label="Slide 2: 24/7 BiharFM Stream" aria-selected="true"></button>
-                    <button type="button" class="dot-btn" data-slide="2" aria-label="Slide 3: Instant Live Stream" aria-selected="false"></button>
+                    <button
+                      type="button"
+                      class="dot-btn"
+                      data-slide="0"
+                      aria-label="Slide 1: Live Vibe"
+                      aria-selected="false"
+                    ></button>
+                    <button
+                      type="button"
+                      class="dot-btn active"
+                      data-slide="1"
+                      aria-label="Slide 2: 24/7 BiharFM Stream"
+                      aria-selected="true"
+                    ></button>
+                    <button
+                      type="button"
+                      class="dot-btn"
+                      data-slide="2"
+                      aria-label="Slide 3: Instant Live Stream"
+                      aria-selected="false"
+                    ></button>
                   </div>
 
                   <div class="nav-pill-group">
-                    <button type="button" class="circle-btn btn-slide-nav" id="prevSlideBtn" aria-label="Previous Slide">
+                    <button
+                      type="button"
+                      class="circle-btn btn-slide-nav"
+                      id="prevSlideBtn"
+                      aria-label="Previous Slide"
+                    >
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="15 18 9 12 15 6"></polyline>
                       </svg>
                     </button>
 
-                    <button type="button" class="circle-btn btn-slide-nav" id="nextSlideBtn" aria-label="Next Slide">
+                    <button
+                      type="button"
+                      class="circle-btn btn-slide-nav"
+                      id="nextSlideBtn"
+                      aria-label="Next Slide"
+                    >
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="9 18 15 12 9 6"></polyline>
                       </svg>
                     </button>
 
-                    <button type="button" class="circle-btn btn-play" id="playPauseBtn" aria-label="Play or Pause BiharFM">
-                      <svg id="playIcon" width="25" height="25" viewBox="0 0 24 24" fill="currentColor">
+                    <button
+                      type="button"
+                      class="circle-btn btn-play"
+                      id="playPauseBtn"
+                      aria-label="Play or Pause BiharFM"
+                    >
+                      <svg
+                        id="playIcon"
+                        width="25"
+                        height="25"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                      >
                         <path d="M8 5v14l11-7z"></path>
                       </svg>
-                      <svg id="pauseIcon" width="25" height="25" viewBox="0 0 24 24" fill="currentColor" style="display: none;">
+                      <svg
+                        id="pauseIcon"
+                        width="25"
+                        height="25"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        style="display: none;"
+                      >
                         <path d="M6 5h4v14H6zM14 5h4v14h-4z"></path>
                       </svg>
                     </button>
@@ -930,6 +1318,7 @@ jobs:
               </section>
             </main>
 
+            <!-- Install Popup -->
             <div class="install-popup" id="installPopup">
               <div class="close-install" onclick="hideInstallPopup()">×</div>
               <h3>Install BiharFM App</h3>
@@ -937,11 +1326,13 @@ jobs:
               <button class="install-btn" id="installBtn">Install Now</button>
             </div>
 
+            <!-- Retry Overlay -->
             <div id="retryOverlay">
               <div>Connection lost</div>
               <button id="retryBtn">Tap to Retry</button>
             </div>
 
+            <!-- Longpress Dashboard Popup -->
             <div class="longpress-popup" id="lpPopup">
               <h4>Dashboard</h4>
               <p>Enter Correct Password</p>
@@ -955,8 +1346,10 @@ jobs:
             <audio id="player" autoplay playsinline></audio>
 
             <script>
-              if ("serviceWorker" in navigator) {
-                navigator.serviceWorker.register("sw.js").catch(() => {});
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('sw.js')
+                  .then(() => console.log('✅ Service Worker Registered'))
+                  .catch(console.error);
               }
 
               const WS_URL = "wss://fmconnector.onrender.com";
@@ -980,6 +1373,7 @@ jobs:
               const fsExpandIcon = document.getElementById("fsExpandIcon");
               const fsExitIcon = document.getElementById("fsExitIcon");
 
+              /* ================= FULLSCREEN TOGGLE ================= */
               function isFullScreenActive() {
                 return !!(
                   document.fullscreenElement ||
@@ -1002,11 +1396,25 @@ jobs:
                 const target = document.documentElement;
                 try {
                   if (!isFullScreenActive()) {
-                    if (target.requestFullscreen) await target.requestFullscreen();
-                    else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
+                    if (target.requestFullscreen) {
+                      await target.requestFullscreen();
+                    } else if (target.webkitRequestFullscreen) {
+                      await target.webkitRequestFullscreen();
+                    } else if (target.mozRequestFullScreen) {
+                      await target.mozRequestFullScreen();
+                    } else if (target.msRequestFullscreen) {
+                      await target.msRequestFullscreen();
+                    }
                   } else {
-                    if (document.exitFullscreen) await document.exitFullscreen();
-                    else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+                    if (document.exitFullscreen) {
+                      await document.exitFullscreen();
+                    } else if (document.webkitExitFullscreen) {
+                      await document.webkitExitFullscreen();
+                    } else if (document.mozCancelFullScreen) {
+                      await document.mozCancelFullScreen();
+                    } else if (document.msExitFullscreen) {
+                      await document.msExitFullscreen();
+                    }
                   }
                 } catch {
                   showToast("Fullscreen not supported by browser");
@@ -1017,7 +1425,10 @@ jobs:
               fullscreenBtn.addEventListener("click", toggleFullScreenMode);
               document.addEventListener("fullscreenchange", updateFullscreenButtonUI);
               document.addEventListener("webkitfullscreenchange", updateFullscreenButtonUI);
+              document.addEventListener("mozfullscreenchange", updateFullscreenButtonUI);
+              document.addEventListener("MSFullscreenChange", updateFullscreenButtonUI);
 
+              /* ================= STREAM ARTWORK & METADATA STATE ================= */
               let activeStreamCover = DEFAULT_COVER;
               let activeStreamTitle = DEFAULT_TITLE;
               let activeStreamSubtitle = DEFAULT_SUBTITLE;
@@ -1069,6 +1480,7 @@ jobs:
 
               function syncStreamMetadata(meta) {
                 if (!meta || typeof meta !== "object") return;
+
                 const rawTitle = meta.title || meta.songTitle || meta.track || meta.name || "";
                 const rawArtist = meta.artist || meta.subtitle || meta.singer || meta.album || "";
                 const rawCover = meta.cover || meta.artwork || meta.image || meta.poster || meta.thumb || "";
@@ -1077,18 +1489,22 @@ jobs:
                   activeStreamTitle = rawTitle.trim();
                   isStreamActive = true;
                 }
+
                 if (typeof rawArtist === "string" && rawArtist.trim()) {
                   activeStreamSubtitle = rawArtist.trim();
                 } else if (isStreamActive && activeStreamSubtitle === DEFAULT_SUBTITLE) {
                   activeStreamSubtitle = "Live on BiharFM • Powered by Vidofy";
                 }
+
                 if (typeof rawCover === "string" && rawCover.trim()) {
                   applyCoverImage(rawCover.trim());
                 }
+
                 renderSlideContent();
                 notifyNativeKeepAlive();
               }
 
+              /* ================= MANUAL-ONLY SLIDES ABOUT BIHARFM ================= */
               const biharFmSlides = [
                 {
                   kicker: "BiharFM • Neon Soundwave",
@@ -1123,7 +1539,9 @@ jobs:
                 toastBanner.textContent = message;
                 toastBanner.classList.add("show");
                 clearTimeout(toastTimeout);
-                toastTimeout = setTimeout(() => toastBanner.classList.remove("show"), 2400);
+                toastTimeout = setTimeout(() => {
+                  toastBanner.classList.remove("show");
+                }, 2400);
               }
 
               function renderSlideContent() {
@@ -1136,13 +1554,24 @@ jobs:
                   ? "BiharFM • Now Playing Live"
                   : data.kicker;
 
-                if (slideKicker.textContent !== nextKicker) slideKicker.textContent = nextKicker;
+                if (slideKicker.textContent !== nextKicker) {
+                  slideKicker.textContent = nextKicker;
+                }
+
                 if (data.useLiveMeta) {
-                  if (songTitle.textContent !== activeStreamTitle) songTitle.textContent = activeStreamTitle;
-                  if (slideSubtitle.textContent !== activeStreamSubtitle) slideSubtitle.textContent = activeStreamSubtitle;
+                  if (songTitle.textContent !== activeStreamTitle) {
+                    songTitle.textContent = activeStreamTitle;
+                  }
+                  if (slideSubtitle.textContent !== activeStreamSubtitle) {
+                    slideSubtitle.textContent = activeStreamSubtitle;
+                  }
                 } else {
-                  if (songTitle.textContent !== data.title) songTitle.textContent = data.title;
-                  if (slideSubtitle.textContent !== data.subtitle) slideSubtitle.textContent = data.subtitle;
+                  if (songTitle.textContent !== data.title) {
+                    songTitle.textContent = data.title;
+                  }
+                  if (slideSubtitle.textContent !== data.subtitle) {
+                    slideSubtitle.textContent = data.subtitle;
+                  }
                 }
               }
 
@@ -1150,41 +1579,58 @@ jobs:
                 const normalized = ((index % biharFmSlides.length) + biharFmSlides.length) % biharFmSlides.length;
                 if (normalized === currentSlide) return;
                 currentSlide = normalized;
+
                 dotButtons.forEach((btn, i) => {
                   const isActive = i === currentSlide;
                   btn.classList.toggle("active", isActive);
                   btn.setAttribute("aria-selected", isActive ? "true" : "false");
                 });
+
                 renderSlideContent();
               }
 
               dotButtons.forEach((btn) => {
-                btn.addEventListener("click", () => goToSlideManual(Number(btn.getAttribute("data-slide"))));
+                btn.addEventListener("click", () => {
+                  goToSlideManual(Number(btn.getAttribute("data-slide")));
+                });
               });
-              prevSlideBtn.addEventListener("click", () => goToSlideManual(currentSlide - 1));
-              nextSlideBtn.addEventListener("click", () => goToSlideManual(currentSlide + 1));
+
+              prevSlideBtn.addEventListener("click", () => {
+                goToSlideManual(currentSlide - 1);
+              });
+              nextSlideBtn.addEventListener("click", () => {
+                goToSlideManual(currentSlide + 1);
+              });
 
               let touchStartX = 0;
               const appShell = document.getElementById("appShell");
+
               appShell.addEventListener("touchstart", (e) => {
                 touchStartX = e.changedTouches[0].screenX;
               }, { passive: true });
+
               appShell.addEventListener("touchend", (e) => {
                 const deltaX = e.changedTouches[0].screenX - touchStartX;
-                if (Math.abs(deltaX) > 45) goToSlideManual(deltaX < 0 ? currentSlide + 1 : currentSlide - 1);
+                if (Math.abs(deltaX) > 45) {
+                  goToSlideManual(deltaX < 0 ? currentSlide + 1 : currentSlide - 1);
+                }
               }, { passive: true });
 
+              document.addEventListener("keydown", (e) => {
+                if (document.activeElement === lpInput) return;
+                if (e.key === "ArrowLeft") {
+                  goToSlideManual(currentSlide - 1);
+                } else if (e.key === "ArrowRight") {
+                  goToSlideManual(currentSlide + 1);
+                }
+              });
+
+              /* ================= LONG PRESS DASHBOARD ================= */
               let lpTimer = null;
               const lpPopup = document.getElementById("lpPopup");
               const lpInput = document.getElementById("lpInput");
               const lpCancel = document.getElementById("lpCancel");
               const lpSubmit = document.getElementById("lpSubmit");
-
-              document.addEventListener("keydown", (e) => {
-                if (document.activeElement === lpInput) return;
-                if (e.key === "ArrowLeft") goToSlideManual(currentSlide - 1);
-                else if (e.key === "ArrowRight") goToSlideManual(currentSlide + 1);
-              });
 
               function openPopup() {
                 lpPopup.classList.add("show");
@@ -1204,13 +1650,15 @@ jobs:
 
               lpCancel.onclick = closePopup;
               lpSubmit.onclick = () => {
-                if (lpInput.value === "vk007") window.location.href = "/cast";
-                else {
+                if (lpInput.value === "vk007") {
+                  window.location.href = "/cast";
+                } else {
                   lpInput.value = "";
                   lpInput.placeholder = "Wrong Password";
                 }
               };
 
+              /* ================= TIME COUNTER ================= */
               let lastSeconds = -1;
               setInterval(() => {
                 if (player && !isNaN(player.currentTime)) {
@@ -1224,6 +1672,7 @@ jobs:
                 }
               }, 1000);
 
+              /* ================= ROOM BADGE ================= */
               let roomBadge = document.getElementById("roomBadge");
               if (!roomBadge) {
                 roomBadge = document.createElement("span");
@@ -1245,59 +1694,34 @@ jobs:
                 }
               }
 
+              /* ================= WS + WEBRTC ================= */
               let ws = null;
               let pc = null;
               let retryCount = 0;
               let reconnectTimer = null;
-              let heartbeatTimer = null;
-              let isNegotiating = false;
               let assignedRoom = null;
               let listenerId = sessionStorage.getItem("bihar_fm_listener_id") || ("lst_" + Math.random().toString(36).slice(2, 10));
               sessionStorage.setItem("bihar_fm_listener_id", listenerId);
 
-              function startHeartbeat() {
-                stopHeartbeat();
-                heartbeatTimer = setInterval(() => {
-                  if (ws && ws.readyState === WebSocket.OPEN) {
-                    try {
-                      ws.send(JSON.stringify({ type: "ping", role: "listener", id: listenerId, roomId: assignedRoom }));
-                    } catch {}
-                  }
-                }, 20000);
-              }
-
-              function stopHeartbeat() {
-                if (heartbeatTimer) {
-                  clearInterval(heartbeatTimer);
-                  heartbeatTimer = null;
-                }
-              }
-
               function announceListener(isResync = false) {
                 if (!ws || ws.readyState !== WebSocket.OPEN) return;
-                try {
-                  ws.send(JSON.stringify({
-                    type: "register",
-                    role: "listener",
-                    id: listenerId,
-                    roomId: assignedRoom,
-                    resync: !!isResync
-                  }));
-                  ws.send(JSON.stringify({
-                    type: "listener-joined",
-                    id: listenerId,
-                    roomId: assignedRoom,
-                    resync: !!isResync
-                  }));
-                } catch {}
+                ws.send(JSON.stringify({
+                  type: "register",
+                  role: "listener",
+                  id: listenerId,
+                  roomId: assignedRoom,
+                  resync: !!isResync
+                }));
+                ws.send(JSON.stringify({
+                  type: "listener-joined",
+                  id: listenerId,
+                  roomId: assignedRoom,
+                  resync: !!isResync
+                }));
               }
 
               function connectWS() {
                 if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
-                if (reconnectTimer) {
-                  clearTimeout(reconnectTimer);
-                  reconnectTimer = null;
-                }
 
                 ws = new WebSocket(WS_URL);
                 connText.textContent = "Connecting";
@@ -1307,14 +1731,12 @@ jobs:
                   retryOverlay.style.display = "none";
                   connText.textContent = "Waiting";
                   retryCount = 0;
-                  startHeartbeat();
                   announceListener(false);
                 };
 
                 ws.onmessage = async (e) => {
                   let msg;
                   try { msg = JSON.parse(e.data); } catch { return; }
-                  if (!msg || !msg.type || msg.type === "pong") return;
 
                   if (
                     msg.type === "sync-listeners" ||
@@ -1322,10 +1744,12 @@ jobs:
                     msg.type === "broadcaster-ready" ||
                     msg.type === "resync-stream"
                   ) {
-                    if (!pc || pc.connectionState === "failed" || pc.connectionState === "closed") {
-                      connText.textContent = "Syncing";
-                      announceListener(true);
+                    if (pc && (pc.connectionState === "failed" || pc.connectionState === "closed")) {
+                      try { pc.close(); } catch {}
+                      pc = null;
                     }
+                    connText.textContent = "Syncing";
+                    announceListener(true);
                     return;
                   }
 
@@ -1335,6 +1759,7 @@ jobs:
                       listenerId = msg.id || msg.listenerId;
                       sessionStorage.setItem("bihar_fm_listener_id", listenerId);
                     }
+
                     roomBadge.innerHTML = `<span>${assignedRoom}</span>`;
                     roomBadge.style.display = "inline-flex";
                     if (msg.metadata || msg.track || msg.nowPlaying) {
@@ -1344,77 +1769,63 @@ jobs:
                   }
 
                   if (msg.type === "offer") {
-                    if (isNegotiating) return;
-                    isNegotiating = true;
                     connText.textContent = "Connecting";
-
                     if (msg.metadata || msg.track || msg.nowPlaying || msg.title || msg.cover) {
                       syncStreamMetadata(msg.metadata || msg.track || msg.nowPlaying || msg);
                     }
+                    if (pc) {
+                      try { pc.close(); } catch {}
+                    }
 
-                    try {
-                      if (!pc || pc.connectionState === "closed" || pc.connectionState === "failed") {
-                        if (pc) {
-                          try { pc.close(); } catch {}
-                        }
-                        pc = new RTCPeerConnection({
-                          iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-                        });
+                    pc = new RTCPeerConnection({
+                      iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+                    });
 
-                        pc.ontrack = (ev) => {
-                          if (ev.streams && ev.streams[0]) {
-                            player.srcObject = ev.streams[0];
-                            player.play().catch(() => {});
-                            connText.textContent = "Live";
-                            isStreamActive = true;
-                            renderSlideContent();
-                            notifyNativeKeepAlive();
-                          }
-                        };
-
-                        pc.onconnectionstatechange = () => {
-                          if (!pc) return;
-                          if (pc.connectionState === "connected") {
-                            connText.textContent = "Live";
-                            isStreamActive = true;
-                            renderSlideContent();
-                            notifyNativeKeepAlive();
-                          } else if (pc.connectionState === "disconnected") {
-                            connText.textContent = "Syncing";
-                            try { pc.restartIce(); } catch {}
-                          } else if (pc.connectionState === "failed") {
-                            try { pc.close(); } catch {}
-                            pc = null;
-                            connText.textContent = "Syncing";
-                            announceListener(true);
-                          }
-                        };
-
-                        pc.onicecandidate = (ev) => {
-                          if (ev.candidate && ws && ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({
-                              type: "candidate",
-                              target: msg.from,
-                              from: listenerId,
-                              payload: ev.candidate
-                            }));
-                          }
-                        };
+                    pc.ontrack = (ev) => {
+                      if (ev.streams && ev.streams[0]) {
+                        player.srcObject = ev.streams[0];
+                        player.play().catch(() => {});
+                        connText.textContent = "Live";
+                        isStreamActive = true;
+                        renderSlideContent();
+                        notifyNativeKeepAlive();
                       }
+                    };
 
-                      await pc.setRemoteDescription(msg.payload);
-                      const ans = await pc.createAnswer();
-                      await pc.setLocalDescription(ans);
-                      if (ws && ws.readyState === WebSocket.OPEN) {
+                    pc.onconnectionstatechange = () => {
+                      if (!pc) return;
+                      if (pc.connectionState === "connected") {
+                        connText.textContent = "Live";
+                        isStreamActive = true;
+                        renderSlideContent();
+                        notifyNativeKeepAlive();
+                      } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+                        connText.textContent = "Syncing";
+                        announceListener(true);
+                      }
+                    };
+
+                    pc.onicecandidate = (ev) => {
+                      if (ev.candidate && ws && ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({
-                          type: "answer",
+                          type: "candidate",
                           target: msg.from,
                           from: listenerId,
-                          payload: ans
+                          payload: ev.candidate
                         }));
                       }
-                    } finally {
-                      isNegotiating = false;
+                    };
+
+                    await pc.setRemoteDescription(msg.payload);
+                    const ans = await pc.createAnswer();
+                    await pc.setLocalDescription(ans);
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                      ws.send(JSON.stringify({
+                        type: "answer",
+                        target: msg.from,
+                        from: listenerId,
+                        payload: ans
+                      }));
                     }
                     return;
                   }
@@ -1430,41 +1841,23 @@ jobs:
                 };
 
                 ws.onclose = handleDisconnect;
-                ws.onerror = () => {
-                  if (ws && ws.readyState === WebSocket.OPEN) return;
-                };
+                ws.onerror = handleDisconnect;
               }
 
               function handleDisconnect() {
-                stopHeartbeat();
-                isNegotiating = false;
                 connText.textContent = "Reconnecting";
+                if (pc) {
+                  try { pc.close(); } catch {}
+                }
+                pc = null;
                 retryCount++;
 
-                const delay = Math.min(15000, 2000 * retryCount);
-                reconnectTimer = setTimeout(() => {
-                  connectWS();
-                }, delay);
-
-                if (retryCount > 8 && !isInPip) {
+                if (retryCount <= 5) {
+                  reconnectTimer = setTimeout(connectWS, 3000);
+                } else if (!isInPip) {
                   retryOverlay.style.display = "flex";
                 }
               }
-
-              document.addEventListener("visibilitychange", () => {
-                if (document.visibilityState === "visible") {
-                  if (!ws || ws.readyState === WebSocket.CLOSED) {
-                    retryCount = 0;
-                    connectWS();
-                  } else if (ws.readyState === WebSocket.OPEN && (!pc || pc.connectionState !== "connected")) {
-                    announceListener(true);
-                  }
-                  if (player && player.srcObject && player.paused && isStreamActive) {
-                    player.play().catch(() => {});
-                  }
-                }
-                notifyNativeKeepAlive();
-              });
 
               retryBtn.onclick = () => {
                 retryOverlay.style.display = "none";
@@ -1472,22 +1865,15 @@ jobs:
                 connectWS();
               };
 
+              /* ================= PLAYER CONTROLS ================= */
               playBtn.onclick = async () => {
                 if (!player.srcObject) {
-                  if (!ws || ws.readyState !== WebSocket.OPEN) {
-                    retryCount = 0;
-                    connectWS();
-                  } else {
-                    announceListener(true);
-                  }
+                  announceListener(true);
                   showToast("Syncing live BiharFM stream...");
                   return;
                 }
-                if (player.paused) {
-                  await player.play().catch(() => {});
-                } else {
-                  player.pause();
-                }
+                if (player.paused) await player.play().catch(() => {});
+                else player.pause();
                 notifyNativeKeepAlive();
               };
 
@@ -1504,6 +1890,7 @@ jobs:
                 notifyNativeKeepAlive();
               };
 
+              /* ================= PWA INSTALL ================= */
               let deferredPrompt;
               const installPopup = document.getElementById("installPopup");
               const installBtn = document.getElementById("installBtn");
@@ -1527,6 +1914,7 @@ jobs:
                 }
               };
 
+              /* ================= INIT ================= */
               updateFullscreenButtonUI();
               applyCoverImage(DEFAULT_COVER);
               renderSlideContent();
@@ -1587,7 +1975,7 @@ jobs:
 
                   Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
                       .setContentTitle("Bihar FM")
-                      .setContentText("Live stream active • Dev Vivek Masona")
+                      .setContentText("Live stream active • Vivek Masona")
                       .setSmallIcon(android.R.drawable.ic_media_play)
                       .setContentIntent(pi)
                       .setOngoing(true)
