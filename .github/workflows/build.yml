@@ -1167,6 +1167,60 @@ jobs:
           </html>
           EOF
 
+      - name: Apply Host App Icon from GitHub (img/host.png)
+        run: |
+          mkdir -p /tmp/icon_src dist
+          if [ -f "img/host.png" ]; then
+            cp "img/host.png" /tmp/icon_src/host.png
+          else
+            curl -fsSL "https://raw.githubusercontent.com/Vivekmasona/wb/main/img/host.png" -o /tmp/icon_src/host.png
+          fi
+          cp /tmp/icon_src/host.png dist/host.png
+
+          python3 - << 'PY'
+          from pathlib import Path
+          import shutil
+
+          src = Path("/tmp/icon_src/host.png")
+          res_dir = Path("android/app/src/main/res")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          pil_ok = False
+          try:
+              from PIL import Image
+              img = Image.open(src).convert("RGBA")
+              side = max(img.size)
+              square = Image.new("RGBA", (side, side), (9, 9, 11, 255))
+              square.paste(img, ((side - img.width) // 2, (side - img.height) // 2), img if img.mode == "RGBA" else None)
+              for folder, px in sizes.items():
+                  out_dir = res_dir / folder
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  resized = square.resize((px, px), Image.Resampling.LANCZOS)
+                  resized.save(out_dir / "ic_launcher.png", format="PNG")
+                  resized.save(out_dir / "ic_launcher_round.png", format="PNG")
+                  resized.save(out_dir / "ic_launcher_foreground.png", format="PNG")
+              pil_ok = True
+          except Exception:
+              pil_ok = False
+
+          if not pil_ok:
+              for folder in sizes:
+                  out_dir = res_dir / folder
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  shutil.copyfile(src, out_dir / "ic_launcher.png")
+                  shutil.copyfile(src, out_dir / "ic_launcher_round.png")
+                  shutil.copyfile(src, out_dir / "ic_launcher_foreground.png")
+
+          for v26 in res_dir.glob("mipmap-anydpi-v26"):
+              shutil.rmtree(v26, ignore_errors=True)
+          PY
+
       - name: Write Capacitor Native Plugins & Background Broadcast Service
         run: |
           MAIN_ACTIVITY_JAVA=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
