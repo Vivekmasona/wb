@@ -424,7 +424,6 @@ jobs:
                 box-shadow: 0 0 0 3px rgba(255, 30, 45, 0.45), 0 4px 20px rgba(255, 30, 45, 0.65);
               }
 
-              /* Compact PiP mode styling when Android enters Picture-in-Picture */
               body.pip-mode .top-header-layer,
               body.pip-mode .pagination,
               body.pip-mode .btn-slide-nav,
@@ -880,10 +879,10 @@ jobs:
                 try {
                   if (!isFullScreenActive()) {
                     if (target.requestFullscreen) await target.requestFullscreen();
-                    else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+                    else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
                   } else {
                     if (document.exitFullscreen) await document.exitFullscreen();
-                    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                    else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
                   }
                 } catch {
                   showToast("Fullscreen not supported by browser");
@@ -1115,7 +1114,6 @@ jobs:
                 }
               }
 
-              /* ================= SMART WS + WEBRTC KEEPALIVE (NO OVERLAP) ================= */
               let ws = null;
               let pc = null;
               let retryCount = 0;
@@ -1550,7 +1548,7 @@ jobs:
               }
 
               @Override
-              protected void onDestroy() {
+              public void onDestroy() {
                   if (pipControlReceiver != null) {
                       try { unregisterReceiver(pipControlReceiver); } catch (Exception ignored) {}
                       pipControlReceiver = null;
