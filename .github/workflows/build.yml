@@ -65,7 +65,7 @@ jobs:
 
           mkdir -p dist
 
-      - name: Write BiharFM Live Radio HTML (Smart WS/WebRTC Keepalive + PiP Hook)
+      - name: Write BiharFM Live Radio HTML (Smart WS/WebRTC Keepalive + Minimal PiP)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -424,30 +424,64 @@ jobs:
                 box-shadow: 0 0 0 3px rgba(255, 30, 45, 0.45), 0 4px 20px rgba(255, 30, 45, 0.65);
               }
 
+              /* Strict Minimal PiP: ONLY "Bihar FM" text and Play button */
+              body.pip-mode,
+              body.pip-mode .app-shell {
+                background: #09090b !important;
+                justify-content: center !important;
+                align-items: center !important;
+              }
+
+              body.pip-mode .hero-artwork,
+              body.pip-mode .cyberpunk-lighting,
+              body.pip-mode .bottom-fade,
               body.pip-mode .top-header-layer,
+              body.pip-mode .now-playing-kicker,
+              body.pip-mode .subtitle,
               body.pip-mode .pagination,
               body.pip-mode .btn-slide-nav,
-              body.pip-mode .subtitle,
-              body.pip-mode .now-playing-kicker,
+              body.pip-mode #pauseIcon,
               body.pip-mode .toast-banner,
               body.pip-mode #installPopup,
+              body.pip-mode #retryOverlay,
               body.pip-mode #lpPopup {
                 display: none !important;
               }
 
+              body.pip-mode #playIcon {
+                display: block !important;
+              }
+
               body.pip-mode .content-layer {
-                padding: 8px 12px;
-                gap: 8px;
+                width: 100%;
+                padding: 12px 16px;
+                gap: 12px;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
               }
 
               body.pip-mode .headline {
-                font-size: 1rem;
+                font-size: 1.05rem;
                 margin: 0;
+                color: #ff4b63;
+              }
+
+              body.pip-mode .bottom-nav {
+                justify-content: center;
+                width: auto;
+              }
+
+              body.pip-mode .nav-pill-group {
+                padding: 0;
+                background: transparent;
+                border: none;
+                box-shadow: none;
               }
 
               body.pip-mode .circle-btn.btn-play {
-                width: 44px;
-                height: 44px;
+                width: 46px;
+                height: 46px;
               }
 
               @media (min-width: 700px) and (max-width: 1099px) {
@@ -898,6 +932,7 @@ jobs:
               let activeStreamTitle = DEFAULT_TITLE;
               let activeStreamSubtitle = DEFAULT_SUBTITLE;
               let isStreamActive = false;
+              let isInPip = false;
 
               function isLiveStreamActive() {
                 return !!(isStreamActive || (player && player.srcObject && !player.paused));
@@ -908,14 +943,15 @@ jobs:
                   PipKeepAlive.syncLiveState({
                     live: isLiveStreamActive(),
                     playing: !!(player && !player.paused && player.srcObject),
-                    title: activeStreamTitle
+                    title: "Bihar FM"
                   }).catch(() => {});
                 }
               }
 
               window.addEventListener("pipModeChange", (e) => {
-                const active = !!(e?.detail && e.detail.active);
-                document.body.classList.toggle("pip-mode", active);
+                isInPip = !!(e?.detail && e.detail.active);
+                document.body.classList.toggle("pip-mode", isInPip);
+                renderSlideContent();
               });
 
               function applyCoverImage(url) {
@@ -993,6 +1029,7 @@ jobs:
 
               let toastTimeout = null;
               function showToast(message) {
+                if (isInPip) return;
                 toastBanner.textContent = message;
                 toastBanner.classList.add("show");
                 clearTimeout(toastTimeout);
@@ -1000,6 +1037,10 @@ jobs:
               }
 
               function renderSlideContent() {
+                if (isInPip) {
+                  if (songTitle.textContent !== "Bihar FM") songTitle.textContent = "Bihar FM";
+                  return;
+                }
                 const data = biharFmSlides[currentSlide];
                 const nextKicker = (currentSlide === 1 && isStreamActive)
                   ? "BiharFM • Now Playing Live"
@@ -1315,7 +1356,7 @@ jobs:
                   connectWS();
                 }, delay);
 
-                if (retryCount > 8) {
+                if (retryCount > 8 && !isInPip) {
                   retryOverlay.style.display = "flex";
                 }
               }
@@ -1450,17 +1491,13 @@ jobs:
 
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
-                  String title = (intent != null && intent.hasExtra("title"))
-                      ? intent.getStringExtra("title")
-                      : "Bihar FM";
-
                   Intent openIntent = new Intent(this, MainActivity.class);
                   openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                   PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
                   Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-                      .setContentTitle("BiharFM Live: " + title)
-                      .setContentText("Stream & connection active in background")
+                      .setContentTitle("Bihar FM")
+                      .setContentText("Live stream active")
                       .setSmallIcon(android.R.drawable.ic_media_play)
                       .setContentIntent(pi)
                       .setOngoing(true)
@@ -1519,10 +1556,9 @@ jobs:
           import java.util.List;
 
           public class MainActivity extends BridgeActivity {
-              private static final String ACTION_PIP_TOGGLE = "com.biharfm.radio.ACTION_PIP_TOGGLE";
+              private static final String ACTION_PIP_PLAY = "com.biharfm.radio.ACTION_PIP_PLAY";
               private static volatile boolean isLiveActive = false;
-              private static volatile boolean isPlayingActive = false;
-              private BroadcastReceiver pipControlReceiver;
+              private BroadcastReceiver pipPlayReceiver;
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -1530,37 +1566,37 @@ jobs:
                   super.onCreate(savedInstanceState);
                   setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
-                  pipControlReceiver = new BroadcastReceiver() {
+                  pipPlayReceiver = new BroadcastReceiver() {
                       @Override
                       public void onReceive(Context context, Intent intent) {
-                          if (ACTION_PIP_TOGGLE.equals(intent.getAction())) {
-                              triggerWebPlayPause();
+                          if (ACTION_PIP_PLAY.equals(intent.getAction())) {
+                              triggerWebPlay();
                           }
                       }
                   };
 
-                  IntentFilter filter = new IntentFilter(ACTION_PIP_TOGGLE);
+                  IntentFilter filter = new IntentFilter(ACTION_PIP_PLAY);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                      registerReceiver(pipControlReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                      registerReceiver(pipPlayReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
                   } else {
-                      registerReceiver(pipControlReceiver, filter);
+                      registerReceiver(pipPlayReceiver, filter);
                   }
               }
 
               @Override
               public void onDestroy() {
-                  if (pipControlReceiver != null) {
-                      try { unregisterReceiver(pipControlReceiver); } catch (Exception ignored) {}
-                      pipControlReceiver = null;
+                  if (pipPlayReceiver != null) {
+                      try { unregisterReceiver(pipPlayReceiver); } catch (Exception ignored) {}
+                      pipPlayReceiver = null;
                   }
                   super.onDestroy();
               }
 
-              private void triggerWebPlayPause() {
+              private void triggerWebPlay() {
                   if (getBridge() == null || getBridge().getWebView() == null) return;
                   getBridge().getWebView().post(() ->
                       getBridge().getWebView().evaluateJavascript(
-                          "document.getElementById('playPauseBtn')?.click();",
+                          "var p=document.getElementById('player');var b=document.getElementById('playPauseBtn');if(p&&p.srcObject&&p.paused){p.play().catch(function(){});}else if(b){b.click();}",
                           null
                       )
                   );
@@ -1579,20 +1615,18 @@ jobs:
                   PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                       .setAspectRatio(new Rational(16, 9));
 
-                  Intent toggleIntent = new Intent(ACTION_PIP_TOGGLE);
-                  toggleIntent.setPackage(getPackageName());
+                  Intent playIntent = new Intent(ACTION_PIP_PLAY);
+                  playIntent.setPackage(getPackageName());
                   PendingIntent pi = PendingIntent.getBroadcast(
                       this,
                       1001,
-                      toggleIntent,
+                      playIntent,
                       PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                   );
 
-                  int iconRes = isPlayingActive ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
-                  String title = isPlayingActive ? "Pause" : "Play";
-                  Icon icon = Icon.createWithResource(this, iconRes);
+                  Icon icon = Icon.createWithResource(this, android.R.drawable.ic_media_play);
                   List<RemoteAction> actions = new ArrayList<>();
-                  actions.add(new RemoteAction(icon, title, title, pi));
+                  actions.add(new RemoteAction(icon, "Play", "Play", pi));
                   builder.setActions(actions);
                   return builder.build();
               }
@@ -1633,15 +1667,11 @@ jobs:
                   @PluginMethod
                   public void syncLiveState(PluginCall call) {
                       boolean live = Boolean.TRUE.equals(call.getBoolean("live", false));
-                      boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
-                      String title = call.getString("title", "Bihar FM");
-
                       isLiveActive = live;
-                      isPlayingActive = playing;
 
                       Context ctx = getContext();
                       Intent svcIntent = new Intent(ctx, ListenerKeepAliveService.class);
-                      svcIntent.putExtra("title", title);
+                      svcIntent.putExtra("title", "Bihar FM");
 
                       if (live) {
                           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
