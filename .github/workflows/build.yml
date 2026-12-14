@@ -1696,12 +1696,27 @@ jobs:
 
               /* ================= WS + WEBRTC ================= */
               let ws = null;
+              let wsPingTimer = null;
               let pc = null;
               let retryCount = 0;
               let reconnectTimer = null;
               let assignedRoom = null;
               let listenerId = sessionStorage.getItem("bihar_fm_listener_id") || ("lst_" + Math.random().toString(36).slice(2, 10));
               sessionStorage.setItem("bihar_fm_listener_id", listenerId);
+
+              function startWsHeartbeat() {
+                clearInterval(wsPingTimer);
+                wsPingTimer = setInterval(() => {
+                  if (ws && ws.readyState === WebSocket.OPEN) {
+                    try { ws.send(JSON.stringify({ type: "ping", role: "listener", id: listenerId })); } catch {}
+                  }
+                }, 25000);
+              }
+
+              function stopWsHeartbeat() {
+                clearInterval(wsPingTimer);
+                wsPingTimer = null;
+              }
 
               function announceListener(isResync = false) {
                 if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -1731,12 +1746,14 @@ jobs:
                   retryOverlay.style.display = "none";
                   connText.textContent = "Waiting";
                   retryCount = 0;
+                  startWsHeartbeat();
                   announceListener(false);
                 };
 
                 ws.onmessage = async (e) => {
                   let msg;
                   try { msg = JSON.parse(e.data); } catch { return; }
+                  if (!msg || !msg.type || msg.type === "pong") return;
 
                   if (
                     msg.type === "sync-listeners" ||
@@ -1801,7 +1818,13 @@ jobs:
                         notifyNativeKeepAlive();
                       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
                         connText.textContent = "Syncing";
-                        announceListener(true);
+                        try { pc.close(); } catch {}
+                        pc = null;
+                        if (ws && ws.readyState === WebSocket.OPEN) {
+                          setTimeout(() => announceListener(true), 1200);
+                        } else {
+                          connectWS();
+                        }
                       }
                     };
 
@@ -1845,6 +1868,7 @@ jobs:
               }
 
               function handleDisconnect() {
+                stopWsHeartbeat();
                 connText.textContent = "Reconnecting";
                 if (pc) {
                   try { pc.close(); } catch {}
@@ -1853,11 +1877,34 @@ jobs:
                 retryCount++;
 
                 if (retryCount <= 5) {
+                  clearTimeout(reconnectTimer);
                   reconnectTimer = setTimeout(connectWS, 3000);
                 } else if (!isInPip) {
                   retryOverlay.style.display = "flex";
                 }
               }
+
+              document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") {
+                  if (!ws || ws.readyState === WebSocket.CLOSED) {
+                    retryCount = 0;
+                    connectWS();
+                  } else if (ws.readyState === WebSocket.OPEN) {
+                    announceListener(true);
+                  }
+                  if (player && player.srcObject && player.paused && isLiveStreamActive()) {
+                    player.play().catch(() => {});
+                  }
+                }
+              });
+
+              setInterval(() => {
+                if (!ws || ws.readyState === WebSocket.CLOSED) {
+                  connectWS();
+                } else if (ws.readyState === WebSocket.OPEN && isLiveStreamActive() && (!pc || pc.connectionState === "failed" || pc.connectionState === "closed")) {
+                  announceListener(true);
+                }
+              }, 15000);
 
               retryBtn.onclick = () => {
                 retryOverlay.style.display = "none";
