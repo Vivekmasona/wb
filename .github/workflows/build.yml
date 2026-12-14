@@ -65,7 +65,7 @@ jobs:
 
           mkdir -p dist
 
-      - name: Write BiharFM Live Radio HTML (Bordered Dev Pill + Fullscreen No-Status-Bar + Ripple PiP)
+      - name: Write BiharFM Live Radio HTML (Clean Credits + Fullscreen No-Status-Bar + Ripple PiP)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -272,24 +272,19 @@ jobs:
                 align-items: center;
                 justify-content: space-between;
                 gap: 8px;
-                padding: 0 2px;
+                padding: 0 6px;
                 font-size: 0.74rem;
               }
 
               .dev-animated-name {
-                display: inline-flex;
-                align-items: center;
-                font-family: 'Plus Jakarta Sans', sans-serif;
-                font-weight: 800;
-                font-style: italic;
-                letter-spacing: 0.04em;
-                color: #ff5c6a;
-                padding: 3px 10px;
-                border-radius: 999px;
-                background: rgba(255, 30, 45, 0.14);
-                border: 1px solid rgba(255, 30, 45, 0.48);
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+                color: rgba(212, 212, 216, 0.85);
+                font-weight: 500;
                 white-space: nowrap;
+              }
+
+              .dev-animated-name strong {
+                color: #ffffff;
+                font-weight: 700;
               }
 
               .powered-by {
@@ -433,7 +428,7 @@ jobs:
                 box-shadow: 0 0 0 3px rgba(255, 30, 45, 0.45), 0 4px 20px rgba(255, 30, 45, 0.65);
               }
 
-              /* PiP Mode: Girl SVG background + Bordered "Dev Vivek Masona" + Bordered Live Seconds + "Bihar FM" + Ripple Play Button */
+              /* PiP Mode: Girl SVG background + White "Dev Vivek Masona" + Bordered Live Seconds + "Bihar FM" + Ripple Play Button */
               @keyframes pipLiveRipple {
                 0% {
                   transform: scale(1);
@@ -508,16 +503,16 @@ jobs:
               }
 
               body.pip-mode .dev-animated-name {
-                display: inline-flex !important;
+                display: inline-block !important;
                 font-size: 0.64rem !important;
-                font-weight: 800 !important;
-                font-style: italic !important;
-                padding: 2px 8px !important;
-                border-radius: 999px !important;
-                background: rgba(255, 30, 45, 0.2) !important;
-                border: 1px solid rgba(255, 30, 45, 0.65) !important;
-                color: #ff6b75 !important;
-                text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+                font-weight: 500 !important;
+                color: rgba(255, 255, 255, 0.92) !important;
+                text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+              }
+
+              body.pip-mode .dev-animated-name strong {
+                color: #ffffff !important;
+                font-weight: 700 !important;
               }
 
               body.pip-mode #playIcon {
@@ -888,7 +883,7 @@ jobs:
                 </div>
 
                 <div class="credits-strip">
-                  <div class="dev-animated-name">Dev Vivek Masona</div>
+                  <div class="dev-animated-name">Dev <strong>Vivek Masona</strong></div>
                   <div class="powered-by">Powered by <strong>Vidofy</strong></div>
                 </div>
               </header>
@@ -906,7 +901,7 @@ jobs:
                   <div class="pagination" id="paginationDots" role="tablist" aria-label="Manual BiharFM slides">
                     <button type="button" class="dot-btn" data-slide="0" aria-label="Slide 1: Live Vibe" aria-selected="false"></button>
                     <button type="button" class="dot-btn active" data-slide="1" aria-label="Slide 2: 24/7 BiharFM Stream" aria-selected="true"></button>
-                    <button type="button" class="dot-btn" data-slide="2" aria-label="Slide 3: Instant WebRTC Stream" aria-selected="false"></button>
+                    <button type="button" class="dot-btn" data-slide="2" aria-label="Slide 3: Instant Live Stream" aria-selected="false"></button>
                   </div>
 
                   <div class="nav-pill-group">
@@ -1110,7 +1105,7 @@ jobs:
                 {
                   kicker: "BiharFM • Vidofy Stream",
                   title: "Low-Latency Live Audio Stream",
-                  subtitle: "Real-time WebRTC audio powered by Vidofy with instant stream sync and zero-lag playback.",
+                  subtitle: "High-speed live audio powered by Vidofy with instant stream sync and zero-lag playback.",
                   useLiveMeta: false
                 }
               ];
