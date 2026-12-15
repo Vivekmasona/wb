@@ -322,7 +322,7 @@ jobs:
                 border-bottom: 1px solid #1e1e24;
                 display: flex;
                 align-items: center;
-                padding: 0 12px;
+                padding: 0 10px;
                 z-index: 15;
               }
 
@@ -331,18 +331,12 @@ jobs:
                 width: 100%;
                 display: flex;
                 align-items: center;
-              }
-
-              .search-icon {
-                position: absolute;
-                left: 11px;
-                color: #8c8c96;
-                font-size: 0.84rem;
-                pointer-events: none;
+                gap: 6px;
               }
 
               #songSearchInput {
-                width: 100%;
+                flex: 1;
+                min-width: 0;
                 height: 34px;
                 background: #16161c;
                 border: 1px solid #282832;
@@ -350,7 +344,7 @@ jobs:
                 color: #f5f5f5;
                 font-family: inherit;
                 font-size: 0.84rem;
-                padding: 0 32px 0 34px;
+                padding: 0 56px 0 12px;
                 outline: none;
                 user-select: text;
                 -webkit-user-select: text;
@@ -368,9 +362,9 @@ jobs:
 
               #clearSearchBtn {
                 position: absolute;
-                right: 6px;
-                width: 24px;
-                height: 24px;
+                right: 40px;
+                width: 22px;
+                height: 22px;
                 border: none;
                 border-radius: 50%;
                 background: transparent;
@@ -379,15 +373,39 @@ jobs:
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                font-size: 0.82rem;
+                font-size: 0.8rem;
               }
 
               #clearSearchBtn.visible {
                 display: inline-flex;
               }
 
-              #clearSearchBtn:active {
-                background: #282832;
+              #searchSubmitBtn {
+                height: 34px;
+                padding: 0 11px;
+                border: 1px solid #2c2c38;
+                border-radius: 9px;
+                background: #1d1d25;
+                color: #f1f1f1;
+                font-size: 0.78rem;
+                font-weight: 700;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                cursor: pointer;
+                flex-shrink: 0;
+              }
+
+              #searchSubmitBtn.online-ready {
+                border-color: var(--green);
+                color: var(--green);
+                background: rgba(0, 255, 128, 0.1);
+              }
+
+              #searchSubmitBtn:active {
+                background: var(--accent);
+                border-color: var(--accent);
                 color: #fff;
               }
 
@@ -681,7 +699,6 @@ jobs:
 
             <div class="search-bar">
               <div class="search-box">
-                <i class="fa-solid fa-magnifying-glass search-icon"></i>
                 <input
                   id="songSearchInput"
                   type="search"
@@ -692,6 +709,9 @@ jobs:
                 />
                 <button id="clearSearchBtn" type="button" title="Clear search">
                   <i class="fa-solid fa-xmark"></i>
+                </button>
+                <button id="searchSubmitBtn" type="button" title="Search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
                 </button>
               </div>
             </div>
@@ -728,23 +748,6 @@ jobs:
               const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
               const MAX_SONGS_TOTAL = 100;
 
-              const FAMOUS_SINGERS = [
-                "pawan singh",
-                "shilpi raj",
-                "ankush raja",
-                "priyanka singh",
-                "arijit singh",
-                "khesari lal yadav",
-                "shreya ghoshal",
-                "udit narayan",
-                "alka yagnik",
-                "jubin nautiyal",
-                "neha kakkar",
-                "badshah",
-                "sonu nigam",
-                "rahat fateh ali khan"
-              ];
-
               const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
 
               const statusDot = document.getElementById("statusDot");
@@ -757,6 +760,7 @@ jobs:
               const hostMuteBtn = document.getElementById("hostMuteBtn");
               const songSearchInput = document.getElementById("songSearchInput");
               const clearSearchBtn = document.getElementById("clearSearchBtn");
+              const searchSubmitBtn = document.getElementById("searchSubmitBtn");
               const rescanBtn = document.getElementById("rescanBtn");
               const playlistEl = document.getElementById("playlist");
               const prevBtn = document.getElementById("prevBtn");
@@ -778,8 +782,6 @@ jobs:
               let onlineTracksMeta = [];
               let tracksMeta = [];
               let isOnlineSearchMode = false;
-              let onlineSearchTimer = null;
-              let onlineSearchSeq = 0;
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -826,18 +828,6 @@ jobs:
 
               function extractSingersText(song) {
                 const parts = [];
-                const artists = song?.artists;
-                if (artists) {
-                  if (Array.isArray(artists.primary)) {
-                    artists.primary.forEach((a) => a?.name && parts.push(a.name));
-                  }
-                  if (Array.isArray(artists.featured)) {
-                    artists.featured.forEach((a) => a?.name && parts.push(a.name));
-                  }
-                  if (Array.isArray(artists.all)) {
-                    artists.all.forEach((a) => a?.name && parts.push(a.name));
-                  }
-                }
                 if (song?.primaryArtists) parts.push(song.primaryArtists);
                 if (song?.featuredArtists) parts.push(song.featuredArtists);
                 if (song?.singers) parts.push(song.singers);
@@ -845,161 +835,93 @@ jobs:
                 return decodeHtml(parts.filter(Boolean).join(", "));
               }
 
-              function matchesFamousSinger(singersText = "") {
-                const lower = singersText.toLowerCase();
-                return FAMOUS_SINGERS.some((singer) => lower.includes(singer));
-              }
+              function mapOnlineResults(rawSongs = []) {
+                const list = Array.isArray(rawSongs) ? rawSongs : [];
+                const seen = new Set();
+                const out = [];
 
-              function buildExpandedQueries(query = "") {
-                const base = String(query || "").trim();
-                const lower = base.toLowerCase();
-                const extras = [
-                  base,
-                  `${base} 2026`,
-                  `${base} 2025`,
-                  `${base} hit`,
-                  `${base} remix`,
-                  `${base} love`,
-                  `${base} dance`,
-                  `${base} sad`,
-                  `${base} arijit singh`,
-                  `${base} pawan singh`,
-                  `${base} shilpi raj`,
-                  `${base} shreya ghoshal`
-                ];
-                if (lower === "hindi" || lower === "hindi song" || lower === "hindi songs") {
-                  extras.unshift("hindi song", "hindi hit song", "arijit singh", "shreya ghoshal", "jubin nautiyal", "neha kakkar", "badshah", "sonu nigam");
-                } else if (lower === "bhojpuri" || lower === "bhojpuri song" || lower === "bhojpuri songs") {
-                  extras.unshift("bhojpuri song", "pawan singh", "shilpi raj", "ankush raja", "priyanka singh", "khesari lal yadav");
+                for (let i = 0; i < list.length; i++) {
+                  if (out.length >= MAX_SONGS_TOTAL) break;
+                  const item = list[i];
+                  const title = decodeHtml(item?.name || item?.title || "").trim();
+                  const artist = extractSingersText(item) || "Bihar FM Artist";
+                  const album = decodeHtml(item?.album?.name || item?.album || "").trim();
+                  const url = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || "";
+                  const cover = getBestImage(item?.image) || item?.cover || "";
+
+                  if (!title || !url) continue;
+                  const key = `${String(item?.id || "")}__${title.toLowerCase()}__${artist.toLowerCase()}`;
+                  if (seen.has(key)) continue;
+                  seen.add(key);
+
+                  out.push({
+                    id: String(item?.id || i),
+                    title,
+                    artist,
+                    album,
+                    cover,
+                    url
+                  });
                 }
-                return Array.from(new Set(extras.map((q) => q.trim()).filter(Boolean)));
+
+                return out.slice(0, MAX_SONGS_TOTAL);
               }
 
-              function normalizeRawSong(item, idx = 0) {
-                const currentYear = new Date().getFullYear();
-                const id = String(item?.id || "");
-                const title = decodeHtml(item?.name || item?.title || "").trim();
-                const singers = extractSingersText(item);
-                const language = String(item?.language || "").toLowerCase();
-                const year = Number(item?.year) || 0;
-                const audioUrl = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || item?.media_url || "";
-                const artwork = getBestImage(item?.image) || item?.cover || item?.artwork || "";
+              async function fetchOnlineQueryOnce(fullQuery) {
+                const clean = String(fullQuery || "").trim();
+                if (!clean) return [];
 
-                if (!title || !audioUrl) return null;
-
-                return {
-                  id: id || `${title.toLowerCase()}__${singers.toLowerCase()}__${idx}`,
-                  title,
-                  artist: singers || "Bihar FM Artist",
-                  album: decodeHtml(item?.album?.name || item?.album || ""),
-                  language,
-                  year,
-                  cover: artwork,
-                  url: audioUrl,
-                  isFamous: matchesFamousSinger(singers),
-                  isCurrentYear: year === currentYear
-                };
-              }
-
-              function sortAndCapSongs(songs = []) {
-                const sorted = songs.slice();
-                sorted.sort((a, b) => {
-                  if (a.isCurrentYear !== b.isCurrentYear) return a.isCurrentYear ? -1 : 1;
-                  if (a.isFamous !== b.isFamous) return a.isFamous ? -1 : 1;
-                  return b.year - a.year;
-                });
-                return sorted.slice(0, MAX_SONGS_TOTAL);
-              }
-
-              async function fetchSingleSvnBatch(query, page = 1, start = 1, limit = 10) {
-                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(query)}&page=${page}&start=${start}&limit=${limit}`;
+                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(clean)}&limit=${MAX_SONGS_TOTAL}`;
                 const res = await fetch(url);
-                if (!res.ok) return { results: [], total: 0 };
+                if (!res.ok) {
+                  throw new Error(`HTTP ${res.status}`);
+                }
                 const data = await res.json();
-                const results = data?.data?.results || data?.results || [];
-                const total = Number(data?.data?.total) || 0;
-                return {
-                  results: Array.isArray(results) ? results : [],
-                  total
-                };
+                const rawSongs = data?.data?.results || data?.results || [];
+                return mapOnlineResults(rawSongs);
               }
 
-              async function searchSvnSongs(query, targetCount = MAX_SONGS_TOTAL) {
-                const cleanQuery = String(query || "").trim();
-                if (!cleanQuery) return [];
-
-                const cap = Math.min(Math.max(Number(targetCount) || MAX_SONGS_TOTAL, 1), MAX_SONGS_TOTAL);
-                const seenIds = new Set();
-                const seenKeys = new Set();
-                const collected = [];
-
-                const addBatch = (rawList) => {
-                  for (const raw of rawList) {
-                    if (collected.length >= cap) break;
-                    const norm = normalizeRawSong(raw, collected.length);
-                    if (!norm) continue;
-                    const dedupeKey = `${norm.title.toLowerCase()}__${norm.artist.toLowerCase()}`;
-                    if ((raw?.id && seenIds.has(String(raw.id))) || seenKeys.has(dedupeKey)) continue;
-                    if (raw?.id) seenIds.add(String(raw.id));
-                    seenKeys.add(dedupeKey);
-                    collected.push(norm);
-                  }
-                };
-
-                const first = await fetchSingleSvnBatch(cleanQuery, 1, 1, 10);
-                addBatch(first.results);
-
-                const pageTasks = [];
-                for (let p = 2; p <= 6; p++) {
-                  const startVal = (p - 1) * 10 + 1;
-                  pageTasks.push(fetchSingleSvnBatch(cleanQuery, p, startVal, 10));
-                }
-                const pageResponses = await Promise.allSettled(pageTasks);
-                for (const r of pageResponses) {
-                  if (collected.length >= cap) break;
-                  if (r.status === "fulfilled" && r.value?.results?.length) {
-                    addBatch(r.value.results);
-                  }
+              async function runOnlineSearchNow() {
+                const q = (songSearchInput?.value || "").trim();
+                if (!q) {
+                  onlineTracksMeta = [];
+                  tracksMeta = [];
+                  playlistEl.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`;
+                  return;
                 }
 
-                if (collected.length < cap) {
-                  const expanded = buildExpandedQueries(cleanQuery).slice(1);
-                  const extraResponses = await Promise.allSettled(
-                    expanded.map((q) => fetchSingleSvnBatch(q, 1, 1, 10))
-                  );
-                  for (const r of extraResponses) {
-                    if (collected.length >= cap) break;
-                    if (r.status === "fulfilled" && r.value?.results?.length) {
-                      addBatch(r.value.results);
-                    }
+                playlistEl.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
+                try {
+                  const results = await fetchOnlineQueryOnce(q);
+                  onlineTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
+                  tracksMeta = onlineTracksMeta;
+                  if (!tracksMeta.length) {
+                    playlistEl.innerHTML = `<div class="empty-msg">Koi online song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
+                    return;
                   }
+                  renderPlaylist();
+                } catch (err) {
+                  playlistEl.innerHTML = `<div class="empty-msg">Online search error. Dobara search button dabayein.</div>`;
                 }
-
-                return sortAndCapSongs(collected);
               }
 
               function setOnlineSearchMode(active) {
                 isOnlineSearchMode = !!active;
                 onlineRadioBtn.checked = isOnlineSearchMode;
                 onlineRadioWrap.classList.toggle("active", isOnlineSearchMode);
+                searchSubmitBtn.classList.toggle("online-ready", isOnlineSearchMode);
                 songSearchInput.placeholder = isOnlineSearchMode
-                  ? "Search online songs (up to 100)..."
-                  : "Search song, artist, album...";
+                  ? "Full name likh kar Search dabayein..."
+                  : "Offline song, artist, album...";
 
                 if (isOnlineSearchMode) {
-                  const q = (songSearchInput?.value || "").trim();
-                  if (q) {
-                    triggerOnlineSearch(q);
+                  tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  if (!tracksMeta.length) {
+                    playlistEl.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
                   } else {
-                    tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
-                    if (!tracksMeta.length) {
-                      playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
-                    } else {
-                      renderPlaylist();
-                    }
+                    renderPlaylist();
                   }
                 } else {
-                  clearTimeout(onlineSearchTimer);
                   tracksMeta = localTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
                     playlistEl.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
@@ -1014,32 +936,42 @@ jobs:
                 setOnlineSearchMode(!isOnlineSearchMode);
               });
 
-              async function triggerOnlineSearch(query) {
-                const seq = ++onlineSearchSeq;
-                const clean = String(query || "").trim();
-                if (!clean) {
+              searchSubmitBtn?.addEventListener("click", () => {
+                if (!isOnlineSearchMode) {
+                  setOnlineSearchMode(true);
+                }
+                runOnlineSearchNow();
+              });
+
+              songSearchInput?.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (!isOnlineSearchMode) {
+                    setOnlineSearchMode(true);
+                  }
+                  runOnlineSearchNow();
+                }
+              });
+
+              songSearchInput?.addEventListener("input", () => {
+                const val = songSearchInput.value || "";
+                clearSearchBtn?.classList.toggle("visible", val.trim().length > 0);
+                if (!isOnlineSearchMode) {
+                  renderPlaylist();
+                }
+              });
+
+              clearSearchBtn?.addEventListener("click", () => {
+                songSearchInput.value = "";
+                clearSearchBtn.classList.remove("visible");
+                if (isOnlineSearchMode) {
                   onlineTracksMeta = [];
                   tracksMeta = [];
-                  playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
-                  return;
-                }
-
-                playlistEl.innerHTML = `<div class="empty-msg">Loading up to 100 online songs...</div>`;
-                try {
-                  const results = await searchSvnSongs(clean, MAX_SONGS_TOTAL);
-                  if (!isOnlineSearchMode || seq !== onlineSearchSeq) return;
-                  onlineTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
-                  tracksMeta = onlineTracksMeta;
-                  if (!tracksMeta.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">No matching online song found for "${escapeHtml(clean)}".</div>`;
-                    return;
-                  }
+                  playlistEl.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
+                } else {
                   renderPlaylist();
-                } catch (err) {
-                  if (!isOnlineSearchMode || seq !== onlineSearchSeq) return;
-                  playlistEl.innerHTML = `<div class="empty-msg">Online search unavailable right now.</div>`;
                 }
-              }
+              });
 
               function startWsHeartbeat() {
                 clearInterval(wsPingTimer);
@@ -1147,32 +1079,6 @@ jobs:
               syncListenersBtn.onclick = () => {
                 syncAllListeners(true);
               };
-
-              songSearchInput?.addEventListener("input", () => {
-                const val = songSearchInput.value || "";
-                clearSearchBtn?.classList.toggle("visible", val.trim().length > 0);
-                if (isOnlineSearchMode) {
-                  clearTimeout(onlineSearchTimer);
-                  onlineSearchTimer = setTimeout(() => {
-                    triggerOnlineSearch(val);
-                  }, 200);
-                } else {
-                  renderPlaylist();
-                }
-              });
-
-              clearSearchBtn?.addEventListener("click", () => {
-                songSearchInput.value = "";
-                clearSearchBtn.classList.remove("visible");
-                if (isOnlineSearchMode) {
-                  clearTimeout(onlineSearchTimer);
-                  onlineTracksMeta = [];
-                  tracksMeta = [];
-                  playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
-                } else {
-                  renderPlaylist();
-                }
-              });
 
               async function autoScanLocalSongs() {
                 if (!isOnlineSearchMode) {
