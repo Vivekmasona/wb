@@ -809,19 +809,19 @@ jobs:
 
               function getBestImage(images) {
                 if (!Array.isArray(images) || images.length === 0) return "";
-                const last = images[images.length - 1];
-                return typeof last === "string" ? last : last?.url || last?.link || "";
+                const preferred = images.find((im) => im?.quality === "500x500") || images[images.length - 1];
+                return typeof preferred === "string" ? preferred : preferred?.link || preferred?.url || "";
               }
 
               function getBestAudioUrl(downloadUrls) {
                 if (!Array.isArray(downloadUrls) || downloadUrls.length === 0) return "";
                 const preferred = ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"];
                 for (const q of preferred) {
-                  const match = downloadUrls.find((item) => item?.quality === q && (item?.url || item?.link));
-                  if (match) return match.url || match.link;
+                  const match = downloadUrls.find((item) => item?.quality === q && (item?.link || item?.url));
+                  if (match) return match.link || match.url;
                 }
                 const fallback = downloadUrls[downloadUrls.length - 1];
-                return typeof fallback === "string" ? fallback : fallback?.url || fallback?.link || "";
+                return typeof fallback === "string" ? fallback : fallback?.link || fallback?.url || "";
               }
 
               function extractSingersText(song) {
@@ -839,9 +839,10 @@ jobs:
                   }
                 }
                 if (song?.primaryArtists) parts.push(song.primaryArtists);
+                if (song?.featuredArtists) parts.push(song.featuredArtists);
                 if (song?.singers) parts.push(song.singers);
                 if (song?.artist) parts.push(song.artist);
-                return decodeHtml(parts.join(", "));
+                return decodeHtml(parts.filter(Boolean).join(", "));
               }
 
               function matchesFamousSinger(singersText = "") {
@@ -849,83 +850,132 @@ jobs:
                 return FAMOUS_SINGERS.some((singer) => lower.includes(singer));
               }
 
-              function filterAndRankSongs(rawSongs = [], query = "") {
-                const currentYear = new Date().getFullYear();
-                const seenIds = new Set();
-                const seenKeys = new Set();
-                const normalized = [];
-
-                const list = Array.isArray(rawSongs) ? rawSongs : [];
-                for (const item of list) {
-                  if (normalized.length >= MAX_SONGS_TOTAL) break;
-
-                  const id = String(item?.id || "");
-                  const title = decodeHtml(item?.name || item?.title || "").trim();
-                  const singers = extractSingersText(item);
-                  const language = String(item?.language || "").toLowerCase();
-                  const year = Number(item?.year) || 0;
-                  const audioUrl = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || item?.media_url || "";
-                  const artwork = getBestImage(item?.image) || item?.cover || item?.artwork || "";
-
-                  if (!title || !audioUrl) continue;
-
-                  const dedupeKey = `${title.toLowerCase()}__${singers.toLowerCase()}`;
-                  if ((id && seenIds.has(id)) || seenKeys.has(dedupeKey)) continue;
-
-                  if (id) seenIds.add(id);
-                  seenKeys.add(dedupeKey);
-
-                  normalized.push({
-                    id: id || String(normalized.length),
-                    title,
-                    artist: singers || "Bihar FM Artist",
-                    album: decodeHtml(item?.album?.name || item?.album || ""),
-                    language,
-                    year,
-                    cover: artwork,
-                    url: audioUrl,
-                    isFamous: matchesFamousSinger(singers),
-                    isCurrentYear: year === currentYear
-                  });
+              function buildExpandedQueries(query = "") {
+                const base = String(query || "").trim();
+                const lower = base.toLowerCase();
+                const extras = [
+                  base,
+                  `${base} 2026`,
+                  `${base} 2025`,
+                  `${base} hit`,
+                  `${base} remix`,
+                  `${base} love`,
+                  `${base} dance`,
+                  `${base} sad`,
+                  `${base} arijit singh`,
+                  `${base} pawan singh`,
+                  `${base} shilpi raj`,
+                  `${base} shreya ghoshal`
+                ];
+                if (lower === "hindi" || lower === "hindi song" || lower === "hindi songs") {
+                  extras.unshift("hindi song", "hindi hit song", "arijit singh", "shreya ghoshal", "jubin nautiyal", "neha kakkar", "badshah", "sonu nigam");
+                } else if (lower === "bhojpuri" || lower === "bhojpuri song" || lower === "bhojpuri songs") {
+                  extras.unshift("bhojpuri song", "pawan singh", "shilpi raj", "ankush raja", "priyanka singh", "khesari lal yadav");
                 }
+                return Array.from(new Set(extras.map((q) => q.trim()).filter(Boolean)));
+              }
 
-                normalized.sort((a, b) => {
+              function normalizeRawSong(item, idx = 0) {
+                const currentYear = new Date().getFullYear();
+                const id = String(item?.id || "");
+                const title = decodeHtml(item?.name || item?.title || "").trim();
+                const singers = extractSingersText(item);
+                const language = String(item?.language || "").toLowerCase();
+                const year = Number(item?.year) || 0;
+                const audioUrl = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || item?.media_url || "";
+                const artwork = getBestImage(item?.image) || item?.cover || item?.artwork || "";
+
+                if (!title || !audioUrl) return null;
+
+                return {
+                  id: id || `${title.toLowerCase()}__${singers.toLowerCase()}__${idx}`,
+                  title,
+                  artist: singers || "Bihar FM Artist",
+                  album: decodeHtml(item?.album?.name || item?.album || ""),
+                  language,
+                  year,
+                  cover: artwork,
+                  url: audioUrl,
+                  isFamous: matchesFamousSinger(singers),
+                  isCurrentYear: year === currentYear
+                };
+              }
+
+              function sortAndCapSongs(songs = []) {
+                const sorted = songs.slice();
+                sorted.sort((a, b) => {
                   if (a.isCurrentYear !== b.isCurrentYear) return a.isCurrentYear ? -1 : 1;
                   if (a.isFamous !== b.isFamous) return a.isFamous ? -1 : 1;
                   return b.year - a.year;
                 });
-
-                return normalized.slice(0, MAX_SONGS_TOTAL);
+                return sorted.slice(0, MAX_SONGS_TOTAL);
               }
 
-              async function searchSvnSongs(query, limit = MAX_SONGS_TOTAL) {
+              async function fetchSingleSvnBatch(query, page = 1, start = 1, limit = 10) {
+                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(query)}&page=${page}&start=${start}&limit=${limit}`;
+                const res = await fetch(url);
+                if (!res.ok) return { results: [], total: 0 };
+                const data = await res.json();
+                const results = data?.data?.results || data?.results || [];
+                const total = Number(data?.data?.total) || 0;
+                return {
+                  results: Array.isArray(results) ? results : [],
+                  total
+                };
+              }
+
+              async function searchSvnSongs(query, targetCount = MAX_SONGS_TOTAL) {
                 const cleanQuery = String(query || "").trim();
                 if (!cleanQuery) return [];
 
-                const safeLimit = Math.min(Math.max(Number(limit) || MAX_SONGS_TOTAL, 1), MAX_SONGS_TOTAL);
-                const endpoints = [
-                  `${SVN_API_BASE}/api/search/songs?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`,
-                  `${SVN_API_BASE}/api/search?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`
-                ];
+                const cap = Math.min(Math.max(Number(targetCount) || MAX_SONGS_TOTAL, 1), MAX_SONGS_TOTAL);
+                const seenIds = new Set();
+                const seenKeys = new Set();
+                const collected = [];
 
-                for (const url of endpoints) {
-                  try {
-                    const res = await fetch(url);
-                    if (!res.ok) continue;
-                    const data = await res.json();
-                    const rawSongs =
-                      data?.data?.results ||
-                      data?.data?.songs?.results ||
-                      data?.results ||
-                      data?.songs ||
-                      [];
-                    if (Array.isArray(rawSongs) && rawSongs.length > 0) {
-                      return filterAndRankSongs(rawSongs, cleanQuery);
-                    }
-                  } catch (e) {}
+                const addBatch = (rawList) => {
+                  for (const raw of rawList) {
+                    if (collected.length >= cap) break;
+                    const norm = normalizeRawSong(raw, collected.length);
+                    if (!norm) continue;
+                    const dedupeKey = `${norm.title.toLowerCase()}__${norm.artist.toLowerCase()}`;
+                    if ((raw?.id && seenIds.has(String(raw.id))) || seenKeys.has(dedupeKey)) continue;
+                    if (raw?.id) seenIds.add(String(raw.id));
+                    seenKeys.add(dedupeKey);
+                    collected.push(norm);
+                  }
+                };
+
+                const first = await fetchSingleSvnBatch(cleanQuery, 1, 1, 10);
+                addBatch(first.results);
+
+                const pageTasks = [];
+                for (let p = 2; p <= 6; p++) {
+                  const startVal = (p - 1) * 10 + 1;
+                  pageTasks.push(fetchSingleSvnBatch(cleanQuery, p, startVal, 10));
+                }
+                const pageResponses = await Promise.allSettled(pageTasks);
+                for (const r of pageResponses) {
+                  if (collected.length >= cap) break;
+                  if (r.status === "fulfilled" && r.value?.results?.length) {
+                    addBatch(r.value.results);
+                  }
                 }
 
-                return [];
+                if (collected.length < cap) {
+                  const expanded = buildExpandedQueries(cleanQuery).slice(1);
+                  const extraResponses = await Promise.allSettled(
+                    expanded.map((q) => fetchSingleSvnBatch(q, 1, 1, 10))
+                  );
+                  for (const r of extraResponses) {
+                    if (collected.length >= cap) break;
+                    if (r.status === "fulfilled" && r.value?.results?.length) {
+                      addBatch(r.value.results);
+                    }
+                  }
+                }
+
+                return sortAndCapSongs(collected);
               }
 
               function setOnlineSearchMode(active) {
@@ -933,7 +983,7 @@ jobs:
                 onlineRadioBtn.checked = isOnlineSearchMode;
                 onlineRadioWrap.classList.toggle("active", isOnlineSearchMode);
                 songSearchInput.placeholder = isOnlineSearchMode
-                  ? "Search online songs (max 100)..."
+                  ? "Search online songs (up to 100)..."
                   : "Search song, artist, album...";
 
                 if (isOnlineSearchMode) {
@@ -974,7 +1024,7 @@ jobs:
                   return;
                 }
 
-                playlistEl.innerHTML = `<div class="empty-msg">Searching online songs...</div>`;
+                playlistEl.innerHTML = `<div class="empty-msg">Loading up to 100 online songs...</div>`;
                 try {
                   const results = await searchSvnSongs(clean, MAX_SONGS_TOTAL);
                   if (!isOnlineSearchMode || seq !== onlineSearchSeq) return;
@@ -1105,7 +1155,7 @@ jobs:
                   clearTimeout(onlineSearchTimer);
                   onlineSearchTimer = setTimeout(() => {
                     triggerOnlineSearch(val);
-                  }, 180);
+                  }, 200);
                 } else {
                   renderPlaylist();
                 }
