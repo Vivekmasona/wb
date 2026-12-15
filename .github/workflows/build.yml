@@ -1,4 +1,4 @@
-Name: Build Bihar FM Studio APK
+name: Build Bihar FM Studio APK
 
 on:
   push:
