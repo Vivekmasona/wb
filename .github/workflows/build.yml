@@ -923,7 +923,7 @@ jobs:
             </main>
 
             <footer>
-              <button id="rescanBtn" class="icon-btn" title="Rescan Local Songs"><i class="fa-solid fa-folder-open"></i></button>
+              <button id="rescanBtn" class="icon-btn" title="Local Songs & Rescan"><i class="fa-solid fa-folder-open"></i></button>
               <button id="goLive" class="live-btn" title="Go Live"><i class="fa-solid fa-broadcast-tower"></i></button>
               <button id="micBtn" class="icon-btn" title="Mic"><i class="fa-solid fa-microphone"></i></button>
               <button id="reconnectBtn" class="icon-btn" title="Reconnect"><i class="fa-solid fa-rotate-right"></i></button>
@@ -1007,6 +1007,29 @@ jobs:
 
               function isHostYtActive() {
                 return searchMode === "yt" || !!tracksMeta[currentIndex]?.isYouTube;
+              }
+
+              function clearYouTubePlayer() {
+                ytCurrentVideoId = "";
+                ytIsPlaying = false;
+                ytTracksMeta = [];
+                ytHostMount.classList.remove("visible");
+                document.body.classList.remove("pip-active");
+                notifyNativePipAvailability();
+                if (ytPlayer) {
+                  try {
+                    if (typeof ytPlayer.stopVideo === "function") ytPlayer.stopVideo();
+                    else if (typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+                  } catch (e) {}
+                  try {
+                    if (typeof ytPlayer.destroy === "function") ytPlayer.destroy();
+                  } catch (e) {}
+                  ytPlayer = null;
+                }
+                const mountWrap = document.getElementById("ytPlayerContainer");
+                if (!mountWrap && ytHostMount) {
+                  ytHostMount.innerHTML = '<div id="ytPlayerContainer"></div>';
+                }
               }
 
               function notifyNativePipAvailability() {
@@ -1344,21 +1367,18 @@ jobs:
                 onlineRadioWrap.classList.toggle("active", isOnline);
                 ytRadioWrap.classList.toggle("active", isYt);
                 searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
-                notifyNativePipAvailability();
 
                 if (isYt) {
                   songSearchInput.placeholder = "YT video likh kar Search dabayein...";
                   tracksMeta = ytTracksMeta.slice(0, MAX_ONLINE_SONGS);
+                  notifyNativePipAvailability();
                   if (!tracksMeta.length) {
                     listItemsWrap.innerHTML = `<div class="empty-msg">Host YT mode ON. Naam likh kar Search dabayein.</div>`;
                   } else {
                     renderPlaylist();
                   }
                 } else if (isOnline) {
-                  ytHostMount.classList.remove("visible");
-                  ytIsPlaying = false;
-                  notifyNativePipAvailability();
-                  try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
+                  clearYouTubePlayer();
                   songSearchInput.placeholder = "Full name likh kar Search dabayein...";
                   tracksMeta = onlineTracksMeta.slice(0, MAX_ONLINE_SONGS);
                   if (!tracksMeta.length) {
@@ -1367,10 +1387,7 @@ jobs:
                     renderPlaylist();
                   }
                 } else {
-                  ytHostMount.classList.remove("visible");
-                  ytIsPlaying = false;
-                  notifyNativePipAvailability();
-                  try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
+                  clearYouTubePlayer();
                   songSearchInput.placeholder = "Offline song, artist, album...";
                   tracksMeta = dedupeTracks(localTracksMeta);
                   if (!tracksMeta.length) {
@@ -1731,7 +1748,13 @@ jobs:
                 if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
 
-              rescanBtn.onclick = () => autoScanLocalSongs();
+              rescanBtn.onclick = () => {
+                clearYouTubePlayer();
+                if (searchMode !== "offline") {
+                  applySearchMode("offline");
+                }
+                autoScanLocalSongs();
+              };
               window.addEventListener("DOMContentLoaded", () => {
                 autoScanLocalSongs();
                 connectWS();
