@@ -840,6 +840,7 @@ jobs:
                 }
                 if (song?.primaryArtists) parts.push(song.primaryArtists);
                 if (song?.singers) parts.push(song.singers);
+                if (song?.artist) parts.push(song.artist);
                 return decodeHtml(parts.join(", "));
               }
 
@@ -848,20 +849,14 @@ jobs:
                 return FAMOUS_SINGERS.some((singer) => lower.includes(singer));
               }
 
-              function isGenericRegionalQuery(query = "") {
-                const q = query.trim().toLowerCase();
-                return q === "hindi" || q === "bhojpuri" || q === "hindi song" || q === "bhojpuri song" || q === "bhojpuri songs" || q === "hindi songs";
-              }
-
               function filterAndRankSongs(rawSongs = [], query = "") {
                 const currentYear = new Date().getFullYear();
-                const genericQuery = isGenericRegionalQuery(query);
                 const seenIds = new Set();
                 const seenKeys = new Set();
-
                 const normalized = [];
 
-                for (const item of rawSongs) {
+                const list = Array.isArray(rawSongs) ? rawSongs : [];
+                for (const item of list) {
                   if (normalized.length >= MAX_SONGS_TOTAL) break;
 
                   const id = String(item?.id || "");
@@ -869,25 +864,13 @@ jobs:
                   const singers = extractSingersText(item);
                   const language = String(item?.language || "").toLowerCase();
                   const year = Number(item?.year) || 0;
-                  const audioUrl = getBestAudioUrl(item?.downloadUrl);
-                  const artwork = getBestImage(item?.image);
+                  const audioUrl = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || item?.media_url || "";
+                  const artwork = getBestImage(item?.image) || item?.cover || item?.artwork || "";
 
                   if (!title || !audioUrl) continue;
 
                   const dedupeKey = `${title.toLowerCase()}__${singers.toLowerCase()}`;
                   if ((id && seenIds.has(id)) || seenKeys.has(dedupeKey)) continue;
-
-                  if (genericQuery) {
-                    if (query.toLowerCase().includes("bhojpuri") && language && language !== "bhojpuri") {
-                      continue;
-                    }
-                    if (query.toLowerCase().includes("hindi") && !query.toLowerCase().includes("bhojpuri") && language && language !== "hindi") {
-                      continue;
-                    }
-                    if (!matchesFamousSinger(singers)) {
-                      continue;
-                    }
-                  }
 
                   if (id) seenIds.add(id);
                   seenKeys.add(dedupeKey);
@@ -920,15 +903,29 @@ jobs:
                 if (!cleanQuery) return [];
 
                 const safeLimit = Math.min(Math.max(Number(limit) || MAX_SONGS_TOTAL, 1), MAX_SONGS_TOTAL);
-                const url = `${SVN_API_BASE}/api/search/songs?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`;
-                const res = await fetch(url);
-                if (!res.ok) {
-                  throw new Error(`SVN search failed with status ${res.status}`);
+                const endpoints = [
+                  `${SVN_API_BASE}/api/search/songs?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`,
+                  `${SVN_API_BASE}/api/search?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`
+                ];
+
+                for (const url of endpoints) {
+                  try {
+                    const res = await fetch(url);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const rawSongs =
+                      data?.data?.results ||
+                      data?.data?.songs?.results ||
+                      data?.results ||
+                      data?.songs ||
+                      [];
+                    if (Array.isArray(rawSongs) && rawSongs.length > 0) {
+                      return filterAndRankSongs(rawSongs, cleanQuery);
+                    }
+                  } catch (e) {}
                 }
 
-                const data = await res.json();
-                const rawSongs = data?.data?.results || data?.results || [];
-                return filterAndRankSongs(rawSongs, cleanQuery);
+                return [];
               }
 
               function setOnlineSearchMode(active) {
@@ -944,8 +941,12 @@ jobs:
                   if (q) {
                     triggerOnlineSearch(q);
                   } else {
-                    tracksMeta = [];
-                    playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
+                    tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                    if (!tracksMeta.length) {
+                      playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
+                    } else {
+                      renderPlaylist();
+                    }
                   }
                 } else {
                   clearTimeout(onlineSearchTimer);
@@ -1104,7 +1105,7 @@ jobs:
                   clearTimeout(onlineSearchTimer);
                   onlineSearchTimer = setTimeout(() => {
                     triggerOnlineSearch(val);
-                  }, 280);
+                  }, 180);
                 } else {
                   renderPlaylist();
                 }
