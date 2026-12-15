@@ -487,7 +487,7 @@ jobs:
 
               #ytHostMount {
                 width: 100%;
-                height: 170px;
+                height: 175px;
                 border-radius: 12px;
                 overflow: hidden;
                 background: #050507;
@@ -786,6 +786,7 @@ jobs:
               const WS_URL = "wss://fmconnector.onrender.com";
               const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
               const YT_SEARCH_API_BASE = "https://self-lac.vercel.app/v3-api";
+              const INVIDIOUS_COMPANION_BASE = "https://invidious.nerdvpn.de/companion/latest_version";
               const MAX_SONGS_TOTAL = 100;
 
               const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
@@ -839,7 +840,6 @@ jobs:
               let currentBitrate = parseInt(qualitySel.value, 10) || 128000;
 
               let ytPlayer = null;
-              let ytApiReady = false;
               let ytCurrentVideoId = "";
               let ytIsPlaying = false;
               let ytSeekTimer = null;
@@ -851,6 +851,10 @@ jobs:
               let hostMonitorGain = null;
               let streamDest = null;
 
+              function buildInvidiousAudioUrl(videoId) {
+                return `${INVIDIOUS_COMPANION_BASE}?id=${encodeURIComponent(videoId)}&itag=140&local=true&check=`;
+              }
+
               function decodeHtml(str = "") {
                 return String(str)
                   .replace(/&quot;/g, '"')
@@ -861,10 +865,7 @@ jobs:
               }
 
               function loadYouTubeIframeApi() {
-                if (window.YT && window.YT.Player) {
-                  ytApiReady = true;
-                  return;
-                }
+                if (window.YT && window.YT.Player) return;
                 if (document.getElementById("yt-iframe-api-script")) return;
                 const tag = document.createElement("script");
                 tag.id = "yt-iframe-api-script";
@@ -873,9 +874,8 @@ jobs:
               }
 
               window.onYouTubeIframeAPIReady = function () {
-                ytApiReady = true;
                 if (ytCurrentVideoId) {
-                  mountOrLoadYtVideo(ytCurrentVideoId, ytIsPlaying, 0, "load");
+                  mountHostVideoPreview(ytCurrentVideoId, ytIsPlaying, 0);
                 }
               };
 
@@ -897,10 +897,8 @@ jobs:
                     events: {
                       onReady: (ev) => {
                         try {
-                          const volPct = Math.round((hostMuted ? 0 : streamVolume) * 100);
-                          ev.target.setVolume(volPct);
-                          if (hostMuted) ev.target.mute();
-                          else ev.target.unMute();
+                          // Host preview video ko mute rakhte hain taaki Invidious audio stream ke saath double sound na aaye
+                          ev.target.mute();
                           ev.target.setPlaybackRate(Number(speed.value) || 1);
                           if (videoId && ytIsPlaying) ev.target.playVideo();
                         } catch (e) {}
@@ -910,17 +908,17 @@ jobs:
                         if (ev.data === YTState.PLAYING) {
                           ytIsPlaying = true;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                          if (player.paused) player.play().catch(() => {});
                           emitYtWsCommand("play");
                         } else if (ev.data === YTState.PAUSED) {
                           ytIsPlaying = false;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          if (!player.paused) player.pause();
                           emitYtWsCommand("pause");
                         } else if (ev.data === YTState.ENDED) {
                           ytIsPlaying = false;
                           if (searchMode === "yt" && ytTracksMeta.length) {
                             playSong((currentIndex + 1) % ytTracksMeta.length);
-                          } else {
-                            playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
                           }
                         }
                       }
@@ -936,21 +934,28 @@ jobs:
                 const videoId = extra.videoId || ytCurrentVideoId || meta.videoId || "";
                 if (!videoId) return;
 
-                let curTime = 0;
-                let dur = 0;
+                const invidiousAudioUrl = buildInvidiousAudioUrl(videoId);
+                let curTime = Number(player.currentTime) || 0;
+                let dur = Number(player.duration) || 0;
                 try {
                   if (ytPlayer && typeof ytPlayer.getCurrentTime === "function") {
-                    curTime = Number(ytPlayer.getCurrentTime()) || 0;
+                    const ytSec = Number(ytPlayer.getCurrentTime()) || 0;
+                    if (ytSec > 0) curTime = ytSec;
                   }
                   if (ytPlayer && typeof ytPlayer.getDuration === "function") {
-                    dur = Number(ytPlayer.getDuration()) || 0;
+                    const ytDur = Number(ytPlayer.getDuration()) || 0;
+                    if (ytDur > 0) dur = ytDur;
                   }
                 } catch (e) {}
 
                 const payload = {
                   type: "youtube-control",
+                  listenerOnlyAudio: true,
+                  showVideoToListener: false,
                   action,
                   videoId,
+                  invidiousAudioUrl,
+                  audioUrl: invidiousAudioUrl,
                   title: meta.title || "YouTube Track",
                   artist: meta.artist || "YouTube",
                   cover: meta.cover || "",
@@ -966,42 +971,20 @@ jobs:
                 ws.send(JSON.stringify({ type: "metadata", payload: { title: payload.title, artist: payload.artist, cover: payload.cover } }));
               }
 
-              function mountOrLoadYtVideo(videoId, shouldPlay = true, seekSec = null, action = "load") {
+              function mountHostVideoPreview(videoId, shouldPlay = true, seekSec = 0) {
                 if (!videoId) return;
-                ytCurrentVideoId = videoId;
-                ytIsPlaying = !!shouldPlay;
                 ytHostMount.classList.add("visible");
                 loadYouTubeIframeApi();
-
                 const p = ensureYtPlayer(videoId);
                 if (p && typeof p.loadVideoById === "function") {
                   try {
-                    if (shouldPlay) {
-                      p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
-                    } else {
-                      p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
-                    }
-                    const volPct = Math.round((hostMuted ? 0 : streamVolume) * 100);
-                    p.setVolume(volPct);
-                    if (hostMuted) p.mute();
-                    else p.unMute();
+                    if (shouldPlay) p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
+                    else p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
+                    p.mute();
                     p.setPlaybackRate(Number(speed.value) || 1);
                   } catch (e) {}
                 }
-                emitYtWsCommand(action, { videoId, playing: shouldPlay, currentTime: seekSec || 0 });
               }
-
-              setInterval(() => {
-                if (searchMode !== "yt" && !ytCurrentVideoId) return;
-                if (!ytPlayer || typeof ytPlayer.getCurrentTime !== "function" || typeof ytPlayer.getDuration !== "function") return;
-                try {
-                  const cur = Number(ytPlayer.getCurrentTime()) || 0;
-                  const dur = Number(ytPlayer.getDuration()) || 0;
-                  if (dur > 0) {
-                    seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
-                  }
-                } catch (e) {}
-              }, 800);
 
               function getBestImage(images) {
                 if (!Array.isArray(images) || images.length === 0) return "";
@@ -1105,7 +1088,7 @@ jobs:
                     artist: channel,
                     album: "YouTube",
                     cover,
-                    url: `https://www.youtube.com/watch?v=${videoId}`
+                    url: buildInvidiousAudioUrl(videoId)
                   });
                 }
 
@@ -1185,7 +1168,6 @@ jobs:
                 searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
 
                 if (isYt) {
-                  try { if (!player.paused) player.pause(); } catch (e) {}
                   songSearchInput.placeholder = "YT video/song likh kar Search dabayein...";
                   tracksMeta = ytTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
@@ -1194,6 +1176,8 @@ jobs:
                     renderPlaylist();
                   }
                 } else if (isOnline) {
+                  ytHostMount.classList.remove("visible");
+                  try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
                   songSearchInput.placeholder = "Full name likh kar Search dabayein...";
                   tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
@@ -1202,6 +1186,8 @@ jobs:
                     renderPlaylist();
                   }
                 } else {
+                  ytHostMount.classList.remove("visible");
+                  try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
                   songSearchInput.placeholder = "Offline song, artist, album...";
                   tracksMeta = localTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
@@ -1284,11 +1270,6 @@ jobs:
                 if (musicGain) {
                   musicGain.gain.value = micEnabled ? clamped * 0.12 : clamped;
                 }
-                if (ytPlayer && typeof ytPlayer.setVolume === "function") {
-                  try {
-                    ytPlayer.setVolume(Math.round((hostMuted ? 0 : clamped) * 100));
-                  } catch (e) {}
-                }
                 if (ytCurrentVideoId || searchMode === "yt") {
                   emitYtWsCommand("volume", { volume: hostMuted ? 0 : clamped, muted: hostMuted });
                 }
@@ -1336,15 +1317,6 @@ jobs:
                   hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
                 }
                 player.muted = hostMuted;
-                if (ytPlayer) {
-                  try {
-                    if (hostMuted) ytPlayer.mute();
-                    else {
-                      ytPlayer.unMute();
-                      ytPlayer.setVolume(Math.round(streamVolume * 100));
-                    }
-                  } catch (e) {}
-                }
                 if (ytCurrentVideoId || searchMode === "yt") {
                   emitYtWsCommand("mute", { muted: hostMuted, volume: hostMuted ? 0 : streamVolume });
                 }
@@ -1647,16 +1619,18 @@ jobs:
                   const meta = tracksMeta[currentIndex];
                   const vid = meta?.videoId || ytCurrentVideoId;
                   if (!vid) return;
-                  const p = ensureYtPlayer(vid);
-                  if (ytIsPlaying) {
-                    try { if (p && typeof p.pauseVideo === "function") p.pauseVideo(); } catch (e) {}
+                  if (!player.paused) {
+                    player.pause();
                     ytIsPlaying = false;
                     playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                    try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
                     emitYtWsCommand("pause", { videoId: vid, playing: false });
                   } else {
-                    try { if (p && typeof p.playVideo === "function") p.playVideo(); } catch (e) {}
+                    ensureAudioGraph();
+                    await player.play().catch(() => {});
                     ytIsPlaying = true;
                     playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    try { if (ytPlayer && typeof ytPlayer.playVideo === "function") ytPlayer.playVideo(); } catch (e) {}
                     emitYtWsCommand("play", { videoId: vid, playing: true });
                   }
                   return;
@@ -1690,16 +1664,16 @@ jobs:
               seek.oninput = () => {
                 const isYtItem = (searchMode === "yt") || !!tracksMeta[currentIndex]?.isYouTube;
                 if (isYtItem) {
-                  if (ytPlayer && typeof ytPlayer.getDuration === "function" && typeof ytPlayer.seekTo === "function") {
-                    try {
-                      const dur = Number(ytPlayer.getDuration()) || 0;
-                      const targetSec = dur > 0 ? (Number(seek.value) / 100) * dur : 0;
-                      ytPlayer.seekTo(targetSec, true);
-                      clearTimeout(ytSeekTimer);
-                      ytSeekTimer = setTimeout(() => {
-                        emitYtWsCommand("seek", { currentTime: targetSec, playing: ytIsPlaying });
-                      }, 120);
-                    } catch (e) {}
+                  if (player.duration) {
+                    const targetSec = (Number(seek.value) / 100) * player.duration;
+                    player.currentTime = targetSec;
+                    if (ytPlayer && typeof ytPlayer.seekTo === "function") {
+                      try { ytPlayer.seekTo(targetSec, true); } catch (e) {}
+                    }
+                    clearTimeout(ytSeekTimer);
+                    ytSeekTimer = setTimeout(() => {
+                      emitYtWsCommand("seek", { currentTime: targetSec, playing: !player.paused });
+                    }, 120);
                   }
                   return;
                 }
@@ -1707,7 +1681,6 @@ jobs:
               };
 
               player.ontimeupdate = () => {
-                if (searchMode === "yt") return;
                 if (player.duration) seek.value = (player.currentTime / player.duration) * 100;
               };
 
@@ -1759,18 +1732,31 @@ jobs:
                 }
                 updateLiveBadge(i);
 
+                ensureAudioGraph();
+
                 if (meta.isYouTube && meta.videoId) {
-                  try { if (!player.paused) player.pause(); } catch (e) {}
+                  ytCurrentVideoId = meta.videoId;
+                  ytIsPlaying = true;
                   seek.value = 0;
-                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                  mountOrLoadYtVideo(meta.videoId, true, 0, "play");
+                  player.src = buildInvidiousAudioUrl(meta.videoId);
+                  player.playbackRate = Number(speed.value) || 1;
+                  try {
+                    await player.play();
+                    playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                  } catch (err) {}
+
+                  mountHostVideoPreview(meta.videoId, true, 0);
+                  await updateAllPeersTrack();
+                  emitYtWsCommand("play", { videoId: meta.videoId, playing: true, currentTime: 0 });
+
                   if (isLiveActive && LiveServiceControl?.startLiveService) {
                     LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
                   }
                   return;
                 }
 
-                ensureAudioGraph();
+                ytHostMount.classList.remove("visible");
+                try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
 
                 const isHttpUrl = /^https?:\/\//i.test(meta.url);
                 player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc)
