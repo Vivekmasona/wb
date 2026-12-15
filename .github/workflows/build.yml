@@ -304,15 +304,77 @@ jobs:
                 font-size: 0.76rem;
               }
 
-              main {
+              .content-area {
                 position: absolute;
                 top: 100px;
                 bottom: 66px;
                 left: 86px;
                 right: 0;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+              }
+
+              .search-bar-wrap {
+                padding: 8px 12px 4px;
+                background: var(--bg);
+                flex-shrink: 0;
+              }
+
+              .search-box {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                background: #141419;
+                border: 1px solid #262630;
+                border-radius: 10px;
+                padding: 7px 11px;
+              }
+
+              .search-box i.fa-magnifying-glass {
+                color: #9a9aa6;
+                font-size: 0.85rem;
+              }
+
+              #songSearchInput {
+                flex: 1;
+                min-width: 0;
+                background: transparent;
+                border: none;
+                outline: none;
+                color: #f5f5f5;
+                font-size: 0.86rem;
+                user-select: text;
+              }
+
+              #songSearchInput::placeholder {
+                color: #787884;
+              }
+
+              #clearSearchBtn {
+                background: #23232c;
+                border: none;
+                color: #d4d4dc;
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.72rem;
+                cursor: pointer;
+                flex-shrink: 0;
+              }
+
+              #clearSearchBtn.visible {
+                display: inline-flex;
+              }
+
+              main {
+                flex: 1;
                 overflow-y: auto;
                 overflow-x: hidden;
-                padding: 12px;
+                padding: 8px 12px 12px;
                 display: flex;
                 flex-direction: column;
                 gap: 10px;
@@ -502,7 +564,7 @@ jobs:
               @media (max-width: 600px) {
                 .sidebar { width: 70px; }
                 .host-mute-bar { left: 70px; }
-                main { left: 70px; }
+                .content-area { left: 70px; }
                 .cover { width: 60px; height: 60px; }
                 .live-btn { width: 68px; height: 68px; }
                 .sidebar button { width: 46px; height: 46px; }
@@ -547,9 +609,19 @@ jobs:
               </select>
             </div>
 
-            <main id="playlist">
-              <div class="empty-msg">Loading local songs...</div>
-            </main>
+            <div class="content-area">
+              <div class="search-bar-wrap">
+                <div class="search-box">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input id="songSearchInput" type="search" placeholder="Search song or artist..." autocomplete="off" />
+                  <button id="clearSearchBtn" type="button" title="Clear Search"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+              </div>
+
+              <main id="playlist">
+                <div class="empty-msg">Loading local songs...</div>
+              </main>
+            </div>
 
             <footer>
               <button id="rescanBtn" class="icon-btn" title="Rescan Local Songs"><i class="fa-solid fa-folder-open"></i></button>
@@ -572,6 +644,8 @@ jobs:
               const syncListenersBtn = document.getElementById("syncListenersBtn");
               const hostMuteBtn = document.getElementById("hostMuteBtn");
               const rescanBtn = document.getElementById("rescanBtn");
+              const songSearchInput = document.getElementById("songSearchInput");
+              const clearSearchBtn = document.getElementById("clearSearchBtn");
               const playlistEl = document.getElementById("playlist");
               const prevBtn = document.getElementById("prevBtn");
               const playPauseBtn = document.getElementById("playPause");
@@ -589,6 +663,7 @@ jobs:
               let pcs = new Map();
               let knownListeners = new Set();
               let tracksMeta = [];
+              let searchQuery = "";
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -606,6 +681,28 @@ jobs:
               let micGain = null;
               let hostMonitorGain = null;
               let streamDest = null;
+
+              function toWebSrc(src) {
+                if (!src) return "";
+                if (src.startsWith("data:") || src.startsWith("http://") || src.startsWith("https://")) {
+                  return src;
+                }
+                return window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(src) : src;
+              }
+
+              function normalizeDedupKey(title, artist) {
+                const cleanTitle = String(title || "")
+                  .toLowerCase()
+                  .replace(/\(.*?\)|\[.*?\]/g, " ")
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                  .trim();
+                const cleanArtist = String(artist || "")
+                  .toLowerCase()
+                  .replace(/unknown artist|bihar fm artist|<unknown>/g, "")
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                  .trim();
+                return `${cleanTitle}__${cleanArtist}`;
+              }
 
               function startWsHeartbeat() {
                 clearInterval(wsPingTimer);
@@ -715,6 +812,20 @@ jobs:
                 syncAllListeners(true);
               };
 
+              songSearchInput.addEventListener("input", () => {
+                searchQuery = songSearchInput.value.trim().toLowerCase();
+                clearSearchBtn.classList.toggle("visible", searchQuery.length > 0);
+                renderPlaylist();
+              });
+
+              clearSearchBtn.addEventListener("click", () => {
+                songSearchInput.value = "";
+                searchQuery = "";
+                clearSearchBtn.classList.remove("visible");
+                renderPlaylist();
+                songSearchInput.focus();
+              });
+
               async function autoScanLocalSongs() {
                 playlistEl.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
                 tracksMeta = [];
@@ -731,14 +842,27 @@ jobs:
                     playlistEl.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
                     return;
                   }
-                  tracksMeta = list.map((s, idx) => ({
-                    id: s.id || String(idx),
-                    title: s.title || "Unknown Track",
-                    artist: s.artist || "Unknown Artist",
-                    album: s.album || "",
-                    url: s.url,
-                    cover: s.cover || ""
-                  }));
+
+                  const seen = new Set();
+                  const deduped = [];
+                  for (let idx = 0; idx < list.length; idx++) {
+                    const s = list[idx];
+                    const title = s.title || "Unknown Track";
+                    const artist = s.artist || "Unknown Artist";
+                    const key = normalizeDedupKey(title, artist);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    deduped.push({
+                      id: s.id || String(idx),
+                      title,
+                      artist,
+                      album: s.album || "",
+                      url: s.url,
+                      cover: s.cover || ""
+                    });
+                  }
+
+                  tracksMeta = deduped;
                   renderPlaylist();
                 } catch (err) {
                   const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
@@ -747,17 +871,34 @@ jobs:
               }
 
               function renderPlaylist() {
-                const frag = document.createDocumentFragment();
+                const matches = [];
                 tracksMeta.forEach((track, idx) => {
+                  if (searchQuery) {
+                    const hay = `${track.title} ${track.artist} ${track.album}`.toLowerCase();
+                    if (!hay.includes(searchQuery)) return;
+                  }
+                  matches.push({ track, idx });
+                });
+
+                if (!matches.length) {
+                  playlistEl.innerHTML = searchQuery
+                    ? `<div class="empty-msg">No matching songs for "${escapeHtml(searchQuery)}".</div>`
+                    : `<div class="empty-msg">No songs found. Tap rescan.</div>`;
+                  return;
+                }
+
+                const frag = document.createDocumentFragment();
+                matches.forEach(({ track, idx }) => {
                   const item = document.createElement("div");
                   item.className = "song" + (idx === currentIndex ? " active" : "");
                   item.dataset.index = idx;
 
                   const cover = document.createElement("div");
                   cover.className = "cover";
-                  if (track.cover) {
+                  const coverSrc = toWebSrc(track.cover);
+                  if (coverSrc) {
                     const img = document.createElement("img");
-                    img.src = track.cover;
+                    img.src = coverSrc;
                     img.alt = track.title;
                     img.loading = "eager";
                     img.decoding = "async";
@@ -992,7 +1133,7 @@ jobs:
                 currentIndex = i;
                 ensureAudioGraph();
 
-                player.src = window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(meta.url) : meta.url;
+                player.src = toWebSrc(meta.url);
                 try {
                   await player.play();
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
@@ -1279,7 +1420,6 @@ jobs:
           import android.net.Uri;
           import android.os.Build;
           import android.provider.MediaStore;
-          import android.util.Base64;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.JSArray;
@@ -1288,11 +1428,15 @@ jobs:
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
-          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileOutputStream;
           import java.util.ArrayList;
           import java.util.HashMap;
+          import java.util.HashSet;
           import java.util.List;
+          import java.util.Locale;
           import java.util.Map;
+          import java.util.Set;
 
           @CapacitorPlugin(name = "MusicScanner")
           public class MusicScannerPlugin extends Plugin {
@@ -1349,7 +1493,7 @@ jobs:
 
               private boolean isRecordingOrNonSong(String text) {
                   if (text == null || text.isEmpty()) return false;
-                  String t = text.toLowerCase();
+                  String t = text.toLowerCase(Locale.ROOT);
                   return t.contains("call_rec")
                       || t.contains("call recording")
                       || t.contains("call_recording")
@@ -1366,6 +1510,20 @@ jobs:
                       || t.contains("/acr/")
                       || t.contains("phone record")
                       || t.contains("rec_");
+              }
+
+              private String normalizeKey(String title, String artist) {
+                  String t = (title == null ? "" : title)
+                      .toLowerCase(Locale.ROOT)
+                      .replaceAll("\\\\([^)]*\\\\)|\\\\[[^]]*\\\\]", " ")
+                      .replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ")
+                      .trim();
+                  String a = (artist == null ? "" : artist)
+                      .toLowerCase(Locale.ROOT)
+                      .replaceAll("unknown artist|bihar fm artist|<unknown>", "")
+                      .replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ")
+                      .trim();
+                  return t + "__" + a;
               }
 
               private Map<Long, String[]> loadAlbumLookup(ContentResolver resolver) {
@@ -1398,32 +1556,68 @@ jobs:
                   return map;
               }
 
-              private String resolveCrispCoverArt(ContentResolver resolver, String albumPath, Uri contentUri, int decodedCount) {
+              private int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+                  final int height = options.outHeight;
+                  final int width = options.outWidth;
+                  int inSampleSize = 1;
+                  if (height > reqHeight || width > reqWidth) {
+                      final int halfHeight = height / 2;
+                      final int halfWidth = width / 2;
+                      while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                          inSampleSize *= 2;
+                      }
+                  }
+                  return Math.max(1, inSampleSize);
+              }
+
+              private String resolveCoverForAllSongs(
+                  ContentResolver resolver,
+                  File coversDir,
+                  long songId,
+                  long albumId,
+                  String albumPath,
+                  Uri contentUri
+              ) {
                   if (albumPath != null && !albumPath.trim().isEmpty()) {
-                      java.io.File f = new java.io.File(albumPath.trim());
+                      File f = new File(albumPath.trim());
                       if (f.exists() && f.length() > 0) {
                           return Uri.fromFile(f).toString();
                       }
                   }
 
-                  if (decodedCount < 35) {
-                      MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                      try {
-                          retriever.setDataSource(getContext(), contentUri);
-                          byte[] art = retriever.getEmbeddedPicture();
-                          if (art != null && art.length > 0) {
-                              Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
-                              if (bmp != null) {
-                                  Bitmap scaled = Bitmap.createScaledBitmap(bmp, 256, 256, true);
-                                  ByteArrayOutputStream out = new ByteArrayOutputStream();
-                                  scaled.compress(Bitmap.CompressFormat.JPEG, 88, out);
-                                  return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                  String cacheName = (albumId > 0 ? "alb_" + albumId : "trk_" + songId) + ".jpg";
+                  File cachedFile = new File(coversDir, cacheName);
+                  if (cachedFile.exists() && cachedFile.length() > 0) {
+                      return Uri.fromFile(cachedFile).toString();
+                  }
+
+                  MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                  try {
+                      retriever.setDataSource(getContext(), contentUri);
+                      byte[] art = retriever.getEmbeddedPicture();
+                      if (art != null && art.length > 0) {
+                          BitmapFactory.Options bounds = new BitmapFactory.Options();
+                          bounds.inJustDecodeBounds = true;
+                          BitmapFactory.decodeByteArray(art, 0, art.length, bounds);
+
+                          BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                          decodeOpts.inSampleSize = calculateInSampleSize(bounds, 256, 256);
+                          Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length, decodeOpts);
+                          if (bmp != null) {
+                              Bitmap scaled = Bitmap.createScaledBitmap(bmp, 256, 256, true);
+                              if (scaled != bmp) bmp.recycle();
+                              try (FileOutputStream fos = new FileOutputStream(cachedFile)) {
+                                  scaled.compress(Bitmap.CompressFormat.JPEG, 86, fos);
+                              }
+                              scaled.recycle();
+                              if (cachedFile.exists() && cachedFile.length() > 0) {
+                                  return Uri.fromFile(cachedFile).toString();
                               }
                           }
-                      } catch (Exception ignored) {
-                      } finally {
-                          try { retriever.release(); } catch (Exception ignored) {}
                       }
+                  } catch (Exception ignored) {
+                  } finally {
+                      try { retriever.release(); } catch (Exception ignored) {}
                   }
                   return "";
               }
@@ -1431,6 +1625,12 @@ jobs:
               private void fetchSongs(PluginCall call) {
                   new Thread(() -> {
                       JSArray songList = new JSArray();
+                      Set<String> seenKeys = new HashSet<>();
+                      File coversDir = new File(getContext().getCacheDir(), "fm_covers");
+                      if (!coversDir.exists()) {
+                          coversDir.mkdirs();
+                      }
+
                       try {
                           ContentResolver resolver = getContext().getContentResolver();
                           Map<Long, String[]> albumLookup = loadAlbumLookup(resolver);
@@ -1458,8 +1658,6 @@ jobs:
                               int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
                               int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
                               int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
-
-                              int decodedCovers = 0;
 
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
@@ -1492,12 +1690,6 @@ jobs:
                                   String albumArtist = albumInfo != null ? albumInfo[0] : "";
                                   String albumArtPath = albumInfo != null ? albumInfo[1] : "";
 
-                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
-                                  String cover = resolveCrispCoverArt(resolver, albumArtPath, contentUri, decodedCovers);
-                                  if (!cover.isEmpty() && cover.startsWith("data:image")) {
-                                      decodedCovers++;
-                                  }
-
                                   String cleanTitle = (title != null && !title.trim().isEmpty())
                                       ? title.trim()
                                       : ((displayName != null && !displayName.trim().isEmpty())
@@ -1514,6 +1706,15 @@ jobs:
                                   } else {
                                       cleanArtist = "Bihar FM Artist";
                                   }
+
+                                  String dedupKey = normalizeKey(cleanTitle, cleanArtist);
+                                  if (seenKeys.contains(dedupKey)) {
+                                      continue;
+                                  }
+                                  seenKeys.add(dedupKey);
+
+                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                                  String cover = resolveCoverForAllSongs(resolver, coversDir, id, albumId, albumArtPath, contentUri);
 
                                   JSObject item = new JSObject();
                                   item.put("id", String.valueOf(id));
