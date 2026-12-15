@@ -864,7 +864,7 @@ jobs:
               let onlineTracksMeta = [];
               let ytTracksMeta = [];
               let tracksMeta = [];
-              let searchMode = "offline"; // "offline" | "online" | "yt"
+              let searchMode = "offline";
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -876,7 +876,6 @@ jobs:
               let peerCount = 0;
               let currentBitrate = parseInt(qualitySel.value, 10) || 128000;
 
-              // Host-only YouTube state (completely isolated from Live / WS / WebRTC)
               let ytPlayer = null;
               let ytCurrentVideoId = "";
               let ytIsPlaying = false;
@@ -2404,6 +2403,40 @@ jobs:
           }
           EOF
 
+          cat << EOF > "$PKG_DIR/PipControlPlugin.java"
+          package $PKG_NAME;
+
+          import android.app.Activity;
+          import android.app.PictureInPictureParams;
+          import android.os.Build;
+          import android.util.Rational;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "PipControl")
+          public class PipControlPlugin extends Plugin {
+              @PluginMethod
+              public void setYtPipEligible(PluginCall call) {
+                  final boolean eligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
+                  MainActivity.setYtPipEligibleState(eligible);
+                  final Activity act = getActivity();
+                  if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      act.runOnUiThread(() -> {
+                          try {
+                              PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
+                                  .setAspectRatio(new Rational(16, 9))
+                                  .setAutoEnterEnabled(eligible);
+                              act.setPictureInPictureParams(builder.build());
+                          } catch (Exception ignored) {}
+                      });
+                  }
+                  call.resolve();
+              }
+          }
+          EOF
+
           cat << EOF > "$MAIN_ACTIVITY_JAVA"
           package $PKG_NAME;
 
@@ -2433,6 +2466,10 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               private static volatile boolean ytPipEligible = false;
+
+              public static void setYtPipEligibleState(boolean eligible) {
+                  ytPipEligible = eligible;
+              }
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -2581,26 +2618,6 @@ jobs:
                   public void stopLiveService(PluginCall call) {
                       Intent intent = new Intent(getContext(), LiveBroadcastService.class);
                       getContext().stopService(intent);
-                      call.resolve();
-                  }
-              }
-
-              @CapacitorPlugin(name = "PipControl")
-              public static class PipControlPlugin extends Plugin {
-                  @PluginMethod
-                  public void setYtPipEligible(PluginCall call) {
-                      ytPipEligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && getActivity() instanceof MainActivity) {
-                          final Activity act = getActivity();
-                          act.runOnUiThread(() -> {
-                              try {
-                                  PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
-                                      .setAspectRatio(new Rational(16, 9))
-                                      .setAutoEnterEnabled(ytPipEligible);
-                                  act.setPictureInPictureParams(builder.build());
-                              } catch (Exception ignored) {}
-                          });
-                      }
                       call.resolve();
                   }
               }
