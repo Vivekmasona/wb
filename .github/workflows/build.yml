@@ -180,30 +180,31 @@ jobs:
                 top: 56px;
                 left: 86px;
                 right: 0;
-                height: 44px;
+                min-height: 44px;
                 background: #101013;
                 border-bottom: 1px solid #1e1e24;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0 10px;
-                gap: 8px;
+                padding: 5px 10px;
+                gap: 6px;
                 z-index: 16;
+                flex-wrap: wrap;
               }
 
               .mode-radios {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
                 flex-shrink: 0;
               }
 
               .online-radio-wrap {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
                 cursor: pointer;
-                padding: 4px 8px;
+                padding: 4px 7px;
                 border-radius: 8px;
                 background: #16161c;
                 border: 1px solid #262630;
@@ -217,8 +218,8 @@ jobs:
               }
 
               .radio-dot {
-                width: 13px;
-                height: 13px;
+                width: 12px;
+                height: 12px;
                 border-radius: 50%;
                 border: 2px solid #8c8c98;
                 background: transparent;
@@ -258,10 +259,11 @@ jobs:
               }
 
               .online-radio-label {
-                font-size: 0.76rem;
+                font-size: 0.74rem;
                 font-weight: 700;
                 color: #d4d4dc;
-                letter-spacing: 0.3px;
+                letter-spacing: 0.2px;
+                white-space: nowrap;
               }
 
               .online-radio-wrap.active .online-radio-label {
@@ -271,24 +273,26 @@ jobs:
               .host-top-actions {
                 display: flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
                 flex-shrink: 0;
+                margin-left: auto;
               }
 
               #syncListenersBtn {
                 background: #16232a;
                 border: 1px solid #234352;
                 color: #7de2ff;
-                padding: 6px 10px;
+                padding: 5px 8px;
                 border-radius: 8px;
-                font-size: 0.74rem;
+                font-size: 0.72rem;
                 font-weight: 600;
                 display: inline-flex;
                 align-items: center;
-                gap: 5px;
+                gap: 4px;
                 cursor: pointer;
                 transition: 0.2s;
                 flex-shrink: 0;
+                white-space: nowrap;
               }
 
               #syncListenersBtn:active,
@@ -301,16 +305,17 @@ jobs:
                 background: #1d1d22;
                 border: 1px solid #2f2f38;
                 color: #f1f1f1;
-                padding: 6px 10px;
+                padding: 5px 8px;
                 border-radius: 8px;
-                font-size: 0.74rem;
+                font-size: 0.72rem;
                 font-weight: 600;
                 display: inline-flex;
                 align-items: center;
-                gap: 5px;
+                gap: 4px;
                 cursor: pointer;
                 transition: 0.2s;
                 flex-shrink: 0;
+                white-space: nowrap;
               }
 
               #hostMuteBtn.muted {
@@ -727,7 +732,23 @@ jobs:
 
               @media (max-width: 600px) {
                 .sidebar { width: 70px; }
-                .host-mute-bar { left: 70px; }
+                .host-mute-bar {
+                  left: 70px;
+                  padding: 4px 6px;
+                  gap: 4px;
+                }
+                .online-radio-wrap {
+                  padding: 3px 5px;
+                  gap: 4px;
+                }
+                .online-radio-label {
+                  font-size: 0.68rem;
+                }
+                #syncListenersBtn,
+                #hostMuteBtn {
+                  padding: 4px 6px;
+                  font-size: 0.68rem;
+                }
                 .search-bar { left: 70px; }
                 main { left: 70px; }
                 .cover { width: 60px; height: 60px; }
@@ -762,7 +783,7 @@ jobs:
               <div class="host-top-actions">
                 <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
                   <i class="fa-solid fa-arrows-rotate"></i>
-                  <span>Sync Listeners</span>
+                  <span>Sync</span>
                 </button>
                 <button id="hostMuteBtn" type="button" title="Mute/Unmute Host Speaker Only">
                   <i class="fa-solid fa-volume-high"></i>
