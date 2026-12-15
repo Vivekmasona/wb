@@ -116,7 +116,7 @@ jobs:
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0 14px;
+                padding: 0 12px;
                 z-index: 20;
                 box-shadow: 0 2px 10px #000;
                 letter-spacing: 0.4px;
@@ -136,13 +136,13 @@ jobs:
                 gap: 5px;
                 color: #ffffff;
                 font-weight: 700;
-                font-size: 1.04rem;
+                font-size: 1.02rem;
                 white-space: nowrap;
               }
 
               .brand-cap {
                 color: var(--accent);
-                font-size: 1.24rem;
+                font-size: 1.22rem;
                 font-weight: 900;
                 line-height: 1;
                 display: inline-block;
@@ -150,7 +150,7 @@ jobs:
 
               .brand-dev {
                 margin-top: 2px;
-                font-size: 0.63rem;
+                font-size: 0.62rem;
                 font-weight: 500;
                 letter-spacing: 0.45px;
                 color: rgba(255, 255, 255, 0.24);
@@ -160,8 +160,8 @@ jobs:
               .header-right {
                 display: flex;
                 align-items: center;
-                gap: 10px;
-                font-size: 0.8rem;
+                gap: 7px;
+                font-size: 0.76rem;
                 font-weight: 600;
                 flex-shrink: 0;
               }
@@ -170,25 +170,42 @@ jobs:
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 6px;
+                gap: 5px;
                 background: rgba(255,255,255,0.06);
                 border: 1px solid #26262c;
                 color: #f1f1f1;
-                padding: 5px 9px;
+                padding: 4px 7px;
                 border-radius: 7px;
-                min-width: 98px;
                 text-align: center;
                 white-space: nowrap;
               }
 
               #quality i {
                 color: var(--accent);
-                font-size: 0.78rem;
+                font-size: 0.74rem;
+              }
+
+              #listeners {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                background: rgba(0,255,128,0.07);
+                border: 1px solid rgba(0,255,128,0.22);
+                color: #e6f7ee;
+                padding: 4px 7px;
+                border-radius: 7px;
+                white-space: nowrap;
+              }
+
+              #listeners i {
+                color: var(--green);
+                font-size: 0.72rem;
               }
 
               #statusDot {
-                width: 13px;
-                height: 13px;
+                width: 12px;
+                height: 12px;
                 border-radius: 50%;
                 background: var(--red);
                 box-shadow: 0 0 10px var(--red);
@@ -201,8 +218,8 @@ jobs:
                 position: absolute;
                 top: -5px;
                 left: -5px;
-                width: 23px;
-                height: 23px;
+                width: 22px;
+                height: 22px;
                 border: 2px solid rgba(255, 255, 255, 0.15);
                 border-top-color: var(--accent);
                 border-radius: 50%;
@@ -785,10 +802,13 @@ jobs:
               }
 
               @media (max-width: 600px) {
-                .brand-logo { font-size: 0.96rem; gap: 4px; }
-                .brand-cap { font-size: 1.14rem; }
-                .brand-dev { font-size: 0.58rem; }
-                #quality { min-width: 88px; padding: 4px 7px; font-size: 0.74rem; }
+                header { padding: 0 8px; }
+                .brand-logo { font-size: 0.9rem; gap: 3px; }
+                .brand-cap { font-size: 1.08rem; }
+                .brand-dev { font-size: 0.56rem; }
+                .header-right { gap: 5px; font-size: 0.7rem; }
+                #quality { padding: 4px 6px; gap: 4px; }
+                #listeners { padding: 4px 6px; gap: 4px; }
                 .sidebar { width: 70px; }
                 .host-mute-bar {
                   left: 70px;
@@ -830,7 +850,8 @@ jobs:
                 <div class="brand-dev">Dev Vivek Masona</div>
               </div>
               <div class="header-right">
-                <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128 kbps</span></div>
+                <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128k</span></div>
+                <div id="listeners"><i class="fa-solid fa-headphones"></i><span id="listenersCount">0</span></div>
                 <div id="statusDot"></div>
               </div>
             </header>
@@ -920,6 +941,7 @@ jobs:
 
               const statusDot = document.getElementById("statusDot");
               const qualityText = document.getElementById("qualityText");
+              const listenersCountEl = document.getElementById("listenersCount");
               const allSongCountEl = document.getElementById("allSongCount");
               const qualitySel = document.getElementById("qualitySel");
               const onlineRadioWrap = document.getElementById("onlineRadioWrap");
@@ -1817,7 +1839,11 @@ jobs:
                 }
               }
 
-              function updateListenersUI() {}
+              function updateListenersUI() {
+                if (listenersCountEl) {
+                  listenersCountEl.textContent = String(Math.max(0, peerCount));
+                }
+              }
               function setStatusLoading(flag) {
                 statusDot.classList.toggle("loading", !!flag);
               }
@@ -1931,7 +1957,7 @@ jobs:
               qualitySel.onchange = (e) => {
                 currentBitrate = parseInt(e.target.value, 10) || 128000;
                 if (qualityText) {
-                  qualityText.textContent = `${Math.round(currentBitrate / 1000)} kbps`;
+                  qualityText.textContent = `${Math.round(currentBitrate / 1000)}k`;
                 }
                 setAllSendersBitrate(currentBitrate);
               };
@@ -2404,19 +2430,30 @@ jobs:
                   return t.contains("call_rec")
                       || t.contains("call recording")
                       || t.contains("call_recording")
+                      || t.contains("call-recording")
                       || t.contains("record_call")
                       || t.contains("recording")
                       || t.contains("recordings")
                       || t.contains("sound_recorder")
                       || t.contains("voicerecorder")
                       || t.contains("voice recorder")
+                      || t.contains("voice note")
                       || t.contains("whatsapp")
                       || t.contains("ptt-")
+                      || t.contains("aud-")
                       || t.contains("voicemail")
                       || t.contains("cubeacr")
                       || t.contains("/acr/")
                       || t.contains("phone record")
-                      || t.contains("rec_");
+                      || t.contains("rec_")
+                      || t.contains("rec-")
+                      || t.matches(".*\\\\bcall\\\\b.*")
+                      || t.matches(".*\\\\brec\\\\b.*")
+                      || t.matches(".*\\\\brecord(ed|ing|s)?\\\\b.*")
+                      || t.matches(".*\\\\bvoice\\\\b.*")
+                      || t.endsWith(".amr")
+                      || t.endsWith(".3gp")
+                      || t.endsWith(".opus");
               }
 
               private String normalizeKey(String input) {
@@ -2511,16 +2548,22 @@ jobs:
                           ContentResolver resolver = getContext().getContentResolver();
                           Map<Long, String[]> albumLookup = loadAlbumLookup(resolver);
                           Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                          String[] projection = {
-                              MediaStore.Audio.Media._ID,
-                              MediaStore.Audio.Media.TITLE,
-                              MediaStore.Audio.Media.ARTIST,
-                              MediaStore.Audio.Media.ALBUM,
-                              MediaStore.Audio.Media.ALBUM_ID,
-                              MediaStore.Audio.Media.DISPLAY_NAME,
-                              MediaStore.Audio.Media.DURATION,
-                              MediaStore.Audio.Media.IS_MUSIC
-                          };
+                          List<String> projList = new ArrayList<>();
+                          projList.add(MediaStore.Audio.Media._ID);
+                          projList.add(MediaStore.Audio.Media.TITLE);
+                          projList.add(MediaStore.Audio.Media.ARTIST);
+                          projList.add(MediaStore.Audio.Media.ALBUM);
+                          projList.add(MediaStore.Audio.Media.ALBUM_ID);
+                          projList.add(MediaStore.Audio.Media.DISPLAY_NAME);
+                          projList.add(MediaStore.Audio.Media.DURATION);
+                          projList.add(MediaStore.Audio.Media.IS_MUSIC);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              projList.add(MediaStore.Audio.Media.RELATIVE_PATH);
+                          }
+                          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                              projList.add(MediaStore.Audio.Media.DATA);
+                          }
+                          String[] projection = projList.toArray(new String[0]);
 
                           String sortOrder = MediaStore.Audio.Media._ID + " DESC";
                           Cursor cursor = resolver.query(uri, projection, null, null, sortOrder);
@@ -2534,6 +2577,10 @@ jobs:
                               int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
                               int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
                               int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
+                              int relPathCol = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                                  ? cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) : -1;
+                              int dataCol = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                                  ? cursor.getColumnIndex(MediaStore.Audio.Media.DATA) : -1;
 
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
@@ -2544,17 +2591,21 @@ jobs:
                                   String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
                                   long duration = durCol >= 0 ? cursor.getLong(durCol) : 0;
                                   int isMusic = musicCol >= 0 ? cursor.getInt(musicCol) : 1;
+                                  String relPath = relPathCol >= 0 ? cursor.getString(relPathCol) : null;
+                                  String filePath = dataCol >= 0 ? cursor.getString(dataCol) : null;
 
                                   String combined = (title != null ? title : "") + " "
                                       + (artist != null ? artist : "") + " "
                                       + (album != null ? album : "") + " "
-                                      + (displayName != null ? displayName : "");
+                                      + (displayName != null ? displayName : "") + " "
+                                      + (relPath != null ? relPath : "") + " "
+                                      + (filePath != null ? filePath : "");
 
                                   if (isRecordingOrNonSong(combined)) {
                                       continue;
                                   }
 
-                                  if (isMusic == 0 && duration > 0 && duration < 10000) {
+                                  if (isMusic == 0 && duration > 0 && duration < 35000) {
                                       continue;
                                   }
 
