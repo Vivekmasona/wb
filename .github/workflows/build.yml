@@ -191,12 +191,74 @@ jobs:
                 z-index: 16;
               }
 
-              .host-mute-label {
-                font-size: 0.76rem;
-                color: #a1a1aa;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+              .online-radio-wrap {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                cursor: pointer;
+                padding: 4px 8px;
+                border-radius: 8px;
+                background: #16161c;
+                border: 1px solid #262630;
+                flex-shrink: 0;
+              }
+
+              .online-radio-wrap input[type="radio"] {
+                position: absolute;
+                opacity: 0;
+                pointer-events: none;
+              }
+
+              .radio-dot {
+                width: 14px;
+                height: 14px;
+                border-radius: 50%;
+                border: 2px solid #8c8c98;
+                background: transparent;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.18s ease;
+                flex-shrink: 0;
+              }
+
+              .radio-dot::after {
+                content: "";
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: #000;
+                opacity: 0;
+                transform: scale(0.4);
+                transition: all 0.18s ease;
+              }
+
+              .online-radio-wrap.active {
+                border-color: var(--green);
+                background: rgba(0, 255, 128, 0.12);
+                box-shadow: 0 0 10px rgba(0, 255, 128, 0.22);
+              }
+
+              .online-radio-wrap.active .radio-dot {
+                border-color: var(--green);
+                background: var(--green);
+                box-shadow: 0 0 8px var(--green);
+              }
+
+              .online-radio-wrap.active .radio-dot::after {
+                opacity: 1;
+                transform: scale(1);
+              }
+
+              .online-radio-label {
+                font-size: 0.78rem;
+                font-weight: 700;
+                color: #d4d4dc;
+                letter-spacing: 0.3px;
+              }
+
+              .online-radio-wrap.active .online-radio-label {
+                color: var(--green);
               }
 
               .host-top-actions {
@@ -600,7 +662,11 @@ jobs:
             </header>
 
             <div class="host-mute-bar">
-              <span id="streamVolLabel" class="host-mute-label">Stream Vol: 80%</span>
+              <label id="onlineRadioWrap" class="online-radio-wrap" title="Toggle Online Song Search">
+                <input id="onlineRadioBtn" type="radio" name="searchMode" value="online" />
+                <span class="radio-dot"></span>
+                <span class="online-radio-label">Online</span>
+              </label>
               <div class="host-top-actions">
                 <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
                   <i class="fa-solid fa-arrows-rotate"></i>
@@ -659,13 +725,34 @@ jobs:
 
             <script>
               const WS_URL = "wss://fmconnector.onrender.com";
+              const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
+              const MAX_SONGS_TOTAL = 100;
+
+              const FAMOUS_SINGERS = [
+                "pawan singh",
+                "shilpi raj",
+                "ankush raja",
+                "priyanka singh",
+                "arijit singh",
+                "khesari lal yadav",
+                "shreya ghoshal",
+                "udit narayan",
+                "alka yagnik",
+                "jubin nautiyal",
+                "neha kakkar",
+                "badshah",
+                "sonu nigam",
+                "rahat fateh ali khan"
+              ];
+
               const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
 
               const statusDot = document.getElementById("statusDot");
               const listenersEl = document.getElementById("listeners");
               const qualityDisplay = document.getElementById("quality");
               const qualitySel = document.getElementById("qualitySel");
-              const streamVolLabel = document.getElementById("streamVolLabel");
+              const onlineRadioWrap = document.getElementById("onlineRadioWrap");
+              const onlineRadioBtn = document.getElementById("onlineRadioBtn");
               const syncListenersBtn = document.getElementById("syncListenersBtn");
               const hostMuteBtn = document.getElementById("hostMuteBtn");
               const songSearchInput = document.getElementById("songSearchInput");
@@ -687,7 +774,12 @@ jobs:
               let wsPingTimer = null;
               let pcs = new Map();
               let knownListeners = new Set();
+              let localTracksMeta = [];
+              let onlineTracksMeta = [];
               let tracksMeta = [];
+              let isOnlineSearchMode = false;
+              let onlineSearchTimer = null;
+              let onlineSearchSeq = 0;
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -705,6 +797,198 @@ jobs:
               let micGain = null;
               let hostMonitorGain = null;
               let streamDest = null;
+
+              function decodeHtml(str = "") {
+                return String(str)
+                  .replace(/&quot;/g, '"')
+                  .replace(/&#039;/g, "'")
+                  .replace(/&amp;/g, "&")
+                  .replace(/&lt;/g, "<")
+                  .replace(/&gt;/g, ">");
+              }
+
+              function getBestImage(images) {
+                if (!Array.isArray(images) || images.length === 0) return "";
+                const last = images[images.length - 1];
+                return typeof last === "string" ? last : last?.url || last?.link || "";
+              }
+
+              function getBestAudioUrl(downloadUrls) {
+                if (!Array.isArray(downloadUrls) || downloadUrls.length === 0) return "";
+                const preferred = ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"];
+                for (const q of preferred) {
+                  const match = downloadUrls.find((item) => item?.quality === q && (item?.url || item?.link));
+                  if (match) return match.url || match.link;
+                }
+                const fallback = downloadUrls[downloadUrls.length - 1];
+                return typeof fallback === "string" ? fallback : fallback?.url || fallback?.link || "";
+              }
+
+              function extractSingersText(song) {
+                const parts = [];
+                const artists = song?.artists;
+                if (artists) {
+                  if (Array.isArray(artists.primary)) {
+                    artists.primary.forEach((a) => a?.name && parts.push(a.name));
+                  }
+                  if (Array.isArray(artists.featured)) {
+                    artists.featured.forEach((a) => a?.name && parts.push(a.name));
+                  }
+                  if (Array.isArray(artists.all)) {
+                    artists.all.forEach((a) => a?.name && parts.push(a.name));
+                  }
+                }
+                if (song?.primaryArtists) parts.push(song.primaryArtists);
+                if (song?.singers) parts.push(song.singers);
+                return decodeHtml(parts.join(", "));
+              }
+
+              function matchesFamousSinger(singersText = "") {
+                const lower = singersText.toLowerCase();
+                return FAMOUS_SINGERS.some((singer) => lower.includes(singer));
+              }
+
+              function isGenericRegionalQuery(query = "") {
+                const q = query.trim().toLowerCase();
+                return q === "hindi" || q === "bhojpuri" || q === "hindi song" || q === "bhojpuri song" || q === "bhojpuri songs" || q === "hindi songs";
+              }
+
+              function filterAndRankSongs(rawSongs = [], query = "") {
+                const currentYear = new Date().getFullYear();
+                const genericQuery = isGenericRegionalQuery(query);
+                const seenIds = new Set();
+                const seenKeys = new Set();
+
+                const normalized = [];
+
+                for (const item of rawSongs) {
+                  if (normalized.length >= MAX_SONGS_TOTAL) break;
+
+                  const id = String(item?.id || "");
+                  const title = decodeHtml(item?.name || item?.title || "").trim();
+                  const singers = extractSingersText(item);
+                  const language = String(item?.language || "").toLowerCase();
+                  const year = Number(item?.year) || 0;
+                  const audioUrl = getBestAudioUrl(item?.downloadUrl);
+                  const artwork = getBestImage(item?.image);
+
+                  if (!title || !audioUrl) continue;
+
+                  const dedupeKey = `${title.toLowerCase()}__${singers.toLowerCase()}`;
+                  if ((id && seenIds.has(id)) || seenKeys.has(dedupeKey)) continue;
+
+                  if (genericQuery) {
+                    if (query.toLowerCase().includes("bhojpuri") && language && language !== "bhojpuri") {
+                      continue;
+                    }
+                    if (query.toLowerCase().includes("hindi") && !query.toLowerCase().includes("bhojpuri") && language && language !== "hindi") {
+                      continue;
+                    }
+                    if (!matchesFamousSinger(singers)) {
+                      continue;
+                    }
+                  }
+
+                  if (id) seenIds.add(id);
+                  seenKeys.add(dedupeKey);
+
+                  normalized.push({
+                    id: id || String(normalized.length),
+                    title,
+                    artist: singers || "Bihar FM Artist",
+                    album: decodeHtml(item?.album?.name || item?.album || ""),
+                    language,
+                    year,
+                    cover: artwork,
+                    url: audioUrl,
+                    isFamous: matchesFamousSinger(singers),
+                    isCurrentYear: year === currentYear
+                  });
+                }
+
+                normalized.sort((a, b) => {
+                  if (a.isCurrentYear !== b.isCurrentYear) return a.isCurrentYear ? -1 : 1;
+                  if (a.isFamous !== b.isFamous) return a.isFamous ? -1 : 1;
+                  return b.year - a.year;
+                });
+
+                return normalized.slice(0, MAX_SONGS_TOTAL);
+              }
+
+              async function searchSvnSongs(query, limit = MAX_SONGS_TOTAL) {
+                const cleanQuery = String(query || "").trim();
+                if (!cleanQuery) return [];
+
+                const safeLimit = Math.min(Math.max(Number(limit) || MAX_SONGS_TOTAL, 1), MAX_SONGS_TOTAL);
+                const url = `${SVN_API_BASE}/api/search/songs?query=${encodeURIComponent(cleanQuery)}&limit=${safeLimit}`;
+                const res = await fetch(url);
+                if (!res.ok) {
+                  throw new Error(`SVN search failed with status ${res.status}`);
+                }
+
+                const data = await res.json();
+                const rawSongs = data?.data?.results || data?.results || [];
+                return filterAndRankSongs(rawSongs, cleanQuery);
+              }
+
+              function setOnlineSearchMode(active) {
+                isOnlineSearchMode = !!active;
+                onlineRadioBtn.checked = isOnlineSearchMode;
+                onlineRadioWrap.classList.toggle("active", isOnlineSearchMode);
+                songSearchInput.placeholder = isOnlineSearchMode
+                  ? "Search online songs (max 100)..."
+                  : "Search song, artist, album...";
+
+                if (isOnlineSearchMode) {
+                  const q = (songSearchInput?.value || "").trim();
+                  if (q) {
+                    triggerOnlineSearch(q);
+                  } else {
+                    tracksMeta = [];
+                    playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
+                  }
+                } else {
+                  clearTimeout(onlineSearchTimer);
+                  tracksMeta = localTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  if (!tracksMeta.length) {
+                    playlistEl.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
+                  } else {
+                    renderPlaylist();
+                  }
+                }
+              }
+
+              onlineRadioWrap?.addEventListener("click", (e) => {
+                e.preventDefault();
+                setOnlineSearchMode(!isOnlineSearchMode);
+              });
+
+              async function triggerOnlineSearch(query) {
+                const seq = ++onlineSearchSeq;
+                const clean = String(query || "").trim();
+                if (!clean) {
+                  onlineTracksMeta = [];
+                  tracksMeta = [];
+                  playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
+                  return;
+                }
+
+                playlistEl.innerHTML = `<div class="empty-msg">Searching online songs...</div>`;
+                try {
+                  const results = await searchSvnSongs(clean, MAX_SONGS_TOTAL);
+                  if (!isOnlineSearchMode || seq !== onlineSearchSeq) return;
+                  onlineTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
+                  tracksMeta = onlineTracksMeta;
+                  if (!tracksMeta.length) {
+                    playlistEl.innerHTML = `<div class="empty-msg">No matching online song found for "${escapeHtml(clean)}".</div>`;
+                    return;
+                  }
+                  renderPlaylist();
+                } catch (err) {
+                  if (!isOnlineSearchMode || seq !== onlineSearchSeq) return;
+                  playlistEl.innerHTML = `<div class="empty-msg">Online search unavailable right now.</div>`;
+                }
+              }
 
               function startWsHeartbeat() {
                 clearInterval(wsPingTimer);
@@ -724,7 +1008,6 @@ jobs:
                 const clamped = Math.max(0, Math.min(1, Number(val) || 0));
                 streamVolume = clamped;
                 volume.value = clamped.toFixed(2);
-                streamVolLabel.textContent = `Stream Vol: ${Math.round(clamped * 100)}%`;
                 if (musicGain) {
                   musicGain.gain.value = micEnabled ? clamped * 0.12 : clamped;
                 }
@@ -815,33 +1098,53 @@ jobs:
               };
 
               songSearchInput?.addEventListener("input", () => {
-                clearSearchBtn?.classList.toggle("visible", (songSearchInput.value || "").trim().length > 0);
-                renderPlaylist();
+                const val = songSearchInput.value || "";
+                clearSearchBtn?.classList.toggle("visible", val.trim().length > 0);
+                if (isOnlineSearchMode) {
+                  clearTimeout(onlineSearchTimer);
+                  onlineSearchTimer = setTimeout(() => {
+                    triggerOnlineSearch(val);
+                  }, 280);
+                } else {
+                  renderPlaylist();
+                }
               });
 
               clearSearchBtn?.addEventListener("click", () => {
                 songSearchInput.value = "";
                 clearSearchBtn.classList.remove("visible");
-                renderPlaylist();
+                if (isOnlineSearchMode) {
+                  clearTimeout(onlineSearchTimer);
+                  onlineTracksMeta = [];
+                  tracksMeta = [];
+                  playlistEl.innerHTML = `<div class="empty-msg">Type song or singer name to search online (up to 100 songs).</div>`;
+                } else {
+                  renderPlaylist();
+                }
               });
 
               async function autoScanLocalSongs() {
-                playlistEl.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
-                tracksMeta = [];
-                currentIndex = -1;
+                if (!isOnlineSearchMode) {
+                  playlistEl.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
+                }
+                localTracksMeta = [];
+                if (!isOnlineSearchMode) {
+                  tracksMeta = [];
+                  currentIndex = -1;
+                }
 
                 try {
                   if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
-                    playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
+                    localTracksMeta = [];
+                    if (!isOnlineSearchMode) {
+                      tracksMeta = [];
+                      playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
+                    }
                     return;
                   }
                   const res = await MusicScanner.scanAllSongs();
-                  const list = Array.isArray(res?.songs) ? res.songs : [];
-                  if (!list.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
-                    return;
-                  }
-                  tracksMeta = list.map((s, idx) => ({
+                  const list = Array.isArray(res?.songs) ? res.songs.slice(0, MAX_SONGS_TOTAL) : [];
+                  localTracksMeta = list.map((s, idx) => ({
                     id: s.id || String(idx),
                     title: s.title || "Unknown Track",
                     artist: s.artist || "Unknown Artist",
@@ -849,22 +1152,33 @@ jobs:
                     url: s.url,
                     cover: s.cover || ""
                   }));
-                  renderPlaylist();
+
+                  if (!isOnlineSearchMode) {
+                    tracksMeta = localTracksMeta;
+                    if (!tracksMeta.length) {
+                      playlistEl.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
+                      return;
+                    }
+                    renderPlaylist();
+                  }
                 } catch (err) {
                   const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
-                  playlistEl.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
+                  if (!isOnlineSearchMode) {
+                    playlistEl.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
+                  }
                 }
               }
 
               function renderPlaylist() {
                 if (!tracksMeta.length) return;
-                const q = (songSearchInput?.value || "").trim().toLowerCase();
+                const cappedList = tracksMeta.slice(0, MAX_SONGS_TOTAL);
+                const q = isOnlineSearchMode ? "" : (songSearchInput?.value || "").trim().toLowerCase();
                 const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
                 const frag = document.createDocumentFragment();
                 let visibleCount = 0;
 
-                tracksMeta.forEach((track, idx) => {
+                cappedList.forEach((track, idx) => {
                   const hay = `${track.title || ""} ${track.artist || ""} ${track.album || ""}`.toLowerCase();
                   if (words.length && !words.every(w => hay.includes(w))) return;
 
@@ -1117,7 +1431,10 @@ jobs:
                 currentIndex = i;
                 ensureAudioGraph();
 
-                player.src = window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(meta.url) : meta.url;
+                const isHttpUrl = /^https?:\/\//i.test(meta.url);
+                player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc)
+                  ? window.Capacitor.convertFileSrc(meta.url)
+                  : meta.url;
                 try {
                   await player.play();
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
@@ -1587,6 +1904,8 @@ jobs:
                               int decodedCovers = 0;
 
                               while (cursor.moveToNext()) {
+                                  if (songList.length() >= 100) break;
+
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
                                   String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
                                   String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
