@@ -619,7 +619,7 @@ jobs:
                 <input
                   id="songSearchInput"
                   type="search"
-                  placeholder="Smart search song, artist, album..."
+                  placeholder="Search song, artist, album..."
                   autocomplete="off"
                   autocorrect="off"
                   spellcheck="false"
@@ -688,7 +688,6 @@ jobs:
               let pcs = new Map();
               let knownListeners = new Set();
               let tracksMeta = [];
-              let filteredTrackIndices = [];
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -815,68 +814,20 @@ jobs:
                 syncAllListeners(true);
               };
 
-              function getSmartFilteredIndices() {
-                const rawQuery = (songSearchInput?.value || "").trim().toLowerCase();
-                clearSearchBtn?.classList.toggle("visible", rawQuery.length > 0);
-
-                if (!rawQuery) {
-                  return tracksMeta.map((_, idx) => idx);
-                }
-
-                const terms = rawQuery.split(/\s+/).filter(Boolean);
-                const scored = [];
-
-                tracksMeta.forEach((track, idx) => {
-                  const title = (track.title || "").toLowerCase();
-                  const artist = (track.artist || "").toLowerCase();
-                  const album = (track.album || "").toLowerCase();
-                  const hay = `${title} ${artist} ${album}`;
-
-                  const allMatch = terms.every(term => hay.includes(term));
-                  if (!allMatch) return;
-
-                  let score = 0;
-                  if (title.startsWith(rawQuery)) score += 100;
-                  else if (title.includes(rawQuery)) score += 60;
-                  if (artist.includes(rawQuery)) score += 35;
-                  if (album.includes(rawQuery)) score += 15;
-                  score -= idx * 0.01;
-
-                  scored.push({ idx, score });
-                });
-
-                scored.sort((a, b) => b.score - a.score);
-                return scored.map(item => item.idx);
-              }
-
               songSearchInput?.addEventListener("input", () => {
+                clearSearchBtn?.classList.toggle("visible", (songSearchInput.value || "").trim().length > 0);
                 renderPlaylist();
-              });
-
-              songSearchInput?.addEventListener("keydown", (e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  const indices = filteredTrackIndices.length ? filteredTrackIndices : getSmartFilteredIndices();
-                  if (indices.length > 0) {
-                    playSong(indices[0]);
-                    songSearchInput.blur();
-                  }
-                } else if (e.key === "Escape") {
-                  songSearchInput.value = "";
-                  renderPlaylist();
-                }
               });
 
               clearSearchBtn?.addEventListener("click", () => {
                 songSearchInput.value = "";
+                clearSearchBtn.classList.remove("visible");
                 renderPlaylist();
-                songSearchInput.focus();
               });
 
               async function autoScanLocalSongs() {
                 playlistEl.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
                 tracksMeta = [];
-                filteredTrackIndices = [];
                 currentIndex = -1;
 
                 try {
@@ -907,17 +858,17 @@ jobs:
 
               function renderPlaylist() {
                 if (!tracksMeta.length) return;
-                filteredTrackIndices = getSmartFilteredIndices();
-
-                if (!filteredTrackIndices.length) {
-                  const q = escapeHtml((songSearchInput?.value || "").trim());
-                  playlistEl.innerHTML = `<div class="empty-msg">No matching song found for "${q}".</div>`;
-                  return;
-                }
+                const q = (songSearchInput?.value || "").trim().toLowerCase();
+                const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
                 const frag = document.createDocumentFragment();
-                filteredTrackIndices.forEach((idx) => {
-                  const track = tracksMeta[idx];
+                let visibleCount = 0;
+
+                tracksMeta.forEach((track, idx) => {
+                  const hay = `${track.title || ""} ${track.artist || ""} ${track.album || ""}`.toLowerCase();
+                  if (words.length && !words.every(w => hay.includes(w))) return;
+
+                  visibleCount++;
                   const item = document.createElement("div");
                   item.className = "song" + (idx === currentIndex ? " active" : "");
                   item.dataset.index = idx;
@@ -958,6 +909,11 @@ jobs:
                   item.addEventListener("click", () => playSong(idx));
                   frag.appendChild(item);
                 });
+
+                if (visibleCount === 0) {
+                  playlistEl.innerHTML = `<div class="empty-msg">No matching song found for "${escapeHtml(q)}".</div>`;
+                  return;
+                }
 
                 playlistEl.innerHTML = "";
                 playlistEl.appendChild(frag);
