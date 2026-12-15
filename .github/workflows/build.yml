@@ -191,10 +191,17 @@ jobs:
                 z-index: 16;
               }
 
+              .mode-radios {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                flex-shrink: 0;
+              }
+
               .online-radio-wrap {
                 display: inline-flex;
                 align-items: center;
-                gap: 7px;
+                gap: 6px;
                 cursor: pointer;
                 padding: 4px 8px;
                 border-radius: 8px;
@@ -210,8 +217,8 @@ jobs:
               }
 
               .radio-dot {
-                width: 14px;
-                height: 14px;
+                width: 13px;
+                height: 13px;
                 border-radius: 50%;
                 border: 2px solid #8c8c98;
                 background: transparent;
@@ -224,8 +231,8 @@ jobs:
 
               .radio-dot::after {
                 content: "";
-                width: 6px;
-                height: 6px;
+                width: 5px;
+                height: 5px;
                 border-radius: 50%;
                 background: #000;
                 opacity: 0;
@@ -251,7 +258,7 @@ jobs:
               }
 
               .online-radio-label {
-                font-size: 0.78rem;
+                font-size: 0.76rem;
                 font-weight: 700;
                 color: #d4d4dc;
                 letter-spacing: 0.3px;
@@ -478,6 +485,28 @@ jobs:
                 scroll-behavior: smooth;
               }
 
+              #ytHostMount {
+                width: 100%;
+                height: 170px;
+                border-radius: 12px;
+                overflow: hidden;
+                background: #050507;
+                border: 1px solid #24242e;
+                flex-shrink: 0;
+                display: none;
+              }
+
+              #ytHostMount.visible {
+                display: block;
+              }
+
+              #ytHostMount iframe {
+                width: 100%;
+                height: 100%;
+                border: 0;
+                display: block;
+              }
+
               .empty-msg {
                 margin: auto;
                 text-align: center;
@@ -680,11 +709,18 @@ jobs:
             </header>
 
             <div class="host-mute-bar">
-              <label id="onlineRadioWrap" class="online-radio-wrap" title="Toggle Online Song Search">
-                <input id="onlineRadioBtn" type="radio" name="searchMode" value="online" />
-                <span class="radio-dot"></span>
-                <span class="online-radio-label">Online</span>
-              </label>
+              <div class="mode-radios">
+                <label id="onlineRadioWrap" class="online-radio-wrap" title="Toggle Online Song Search">
+                  <input id="onlineRadioBtn" type="radio" name="searchMode" value="online" />
+                  <span class="radio-dot"></span>
+                  <span class="online-radio-label">Online</span>
+                </label>
+                <label id="ytRadioWrap" class="online-radio-wrap" title="Toggle YouTube Search & WS Sync">
+                  <input id="ytRadioBtn" type="radio" name="searchMode" value="yt" />
+                  <span class="radio-dot"></span>
+                  <span class="online-radio-label">YT</span>
+                </label>
+              </div>
               <div class="host-top-actions">
                 <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
                   <i class="fa-solid fa-arrows-rotate"></i>
@@ -731,7 +767,10 @@ jobs:
             </div>
 
             <main id="playlist">
-              <div class="empty-msg">Loading local songs...</div>
+              <div id="ytHostMount"><div id="ytPlayerContainer"></div></div>
+              <div id="listItemsWrap" style="display:flex;flex-direction:column;gap:10px;">
+                <div class="empty-msg">Loading local songs...</div>
+              </div>
             </main>
 
             <footer>
@@ -746,6 +785,7 @@ jobs:
             <script>
               const WS_URL = "wss://fmconnector.onrender.com";
               const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
+              const YT_SEARCH_API_BASE = "https://self-lac.vercel.app/v3-api";
               const MAX_SONGS_TOTAL = 100;
 
               const { MusicScanner, LiveServiceControl } = window.Capacitor?.Plugins || {};
@@ -756,6 +796,8 @@ jobs:
               const qualitySel = document.getElementById("qualitySel");
               const onlineRadioWrap = document.getElementById("onlineRadioWrap");
               const onlineRadioBtn = document.getElementById("onlineRadioBtn");
+              const ytRadioWrap = document.getElementById("ytRadioWrap");
+              const ytRadioBtn = document.getElementById("ytRadioBtn");
               const syncListenersBtn = document.getElementById("syncListenersBtn");
               const hostMuteBtn = document.getElementById("hostMuteBtn");
               const songSearchInput = document.getElementById("songSearchInput");
@@ -763,6 +805,8 @@ jobs:
               const searchSubmitBtn = document.getElementById("searchSubmitBtn");
               const rescanBtn = document.getElementById("rescanBtn");
               const playlistEl = document.getElementById("playlist");
+              const listItemsWrap = document.getElementById("listItemsWrap");
+              const ytHostMount = document.getElementById("ytHostMount");
               const prevBtn = document.getElementById("prevBtn");
               const playPauseBtn = document.getElementById("playPause");
               const nextBtn = document.getElementById("nextBtn");
@@ -780,8 +824,9 @@ jobs:
               let knownListeners = new Set();
               let localTracksMeta = [];
               let onlineTracksMeta = [];
+              let ytTracksMeta = [];
               let tracksMeta = [];
-              let isOnlineSearchMode = false;
+              let searchMode = "offline"; // "offline" | "online" | "yt"
               let currentIndex = -1;
               let isLiveActive = false;
               let hostMuted = false;
@@ -792,6 +837,12 @@ jobs:
               let micEnabled = false;
               let peerCount = 0;
               let currentBitrate = parseInt(qualitySel.value, 10) || 128000;
+
+              let ytPlayer = null;
+              let ytApiReady = false;
+              let ytCurrentVideoId = "";
+              let ytIsPlaying = false;
+              let ytSeekTimer = null;
 
               let audioCtx = null;
               let playerNode = null;
@@ -808,6 +859,149 @@ jobs:
                   .replace(/&lt;/g, "<")
                   .replace(/&gt;/g, ">");
               }
+
+              function loadYouTubeIframeApi() {
+                if (window.YT && window.YT.Player) {
+                  ytApiReady = true;
+                  return;
+                }
+                if (document.getElementById("yt-iframe-api-script")) return;
+                const tag = document.createElement("script");
+                tag.id = "yt-iframe-api-script";
+                tag.src = "https://www.youtube.com/iframe_api";
+                document.head.appendChild(tag);
+              }
+
+              window.onYouTubeIframeAPIReady = function () {
+                ytApiReady = true;
+                if (ytCurrentVideoId) {
+                  mountOrLoadYtVideo(ytCurrentVideoId, ytIsPlaying, 0, "load");
+                }
+              };
+
+              function ensureYtPlayer(videoId) {
+                loadYouTubeIframeApi();
+                if (!window.YT || !window.YT.Player) return null;
+                if (!ytPlayer) {
+                  ytPlayer = new window.YT.Player("ytPlayerContainer", {
+                    width: "100%",
+                    height: "100%",
+                    videoId: videoId || "",
+                    playerVars: {
+                      autoplay: 1,
+                      controls: 1,
+                      rel: 0,
+                      modestbranding: 1,
+                      playsinline: 1
+                    },
+                    events: {
+                      onReady: (ev) => {
+                        try {
+                          const volPct = Math.round((hostMuted ? 0 : streamVolume) * 100);
+                          ev.target.setVolume(volPct);
+                          if (hostMuted) ev.target.mute();
+                          else ev.target.unMute();
+                          ev.target.setPlaybackRate(Number(speed.value) || 1);
+                          if (videoId && ytIsPlaying) ev.target.playVideo();
+                        } catch (e) {}
+                      },
+                      onStateChange: (ev) => {
+                        const YTState = window.YT?.PlayerState || {};
+                        if (ev.data === YTState.PLAYING) {
+                          ytIsPlaying = true;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                          emitYtWsCommand("play");
+                        } else if (ev.data === YTState.PAUSED) {
+                          ytIsPlaying = false;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          emitYtWsCommand("pause");
+                        } else if (ev.data === YTState.ENDED) {
+                          ytIsPlaying = false;
+                          if (searchMode === "yt" && ytTracksMeta.length) {
+                            playSong((currentIndex + 1) % ytTracksMeta.length);
+                          } else {
+                            playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          }
+                        }
+                      }
+                    }
+                  });
+                }
+                return ytPlayer;
+              }
+
+              function emitYtWsCommand(action, extra = {}) {
+                if (!ws || ws.readyState !== WebSocket.OPEN) return;
+                const meta = tracksMeta[currentIndex] || {};
+                const videoId = extra.videoId || ytCurrentVideoId || meta.videoId || "";
+                if (!videoId) return;
+
+                let curTime = 0;
+                let dur = 0;
+                try {
+                  if (ytPlayer && typeof ytPlayer.getCurrentTime === "function") {
+                    curTime = Number(ytPlayer.getCurrentTime()) || 0;
+                  }
+                  if (ytPlayer && typeof ytPlayer.getDuration === "function") {
+                    dur = Number(ytPlayer.getDuration()) || 0;
+                  }
+                } catch (e) {}
+
+                const payload = {
+                  type: "youtube-control",
+                  action,
+                  videoId,
+                  title: meta.title || "YouTube Track",
+                  artist: meta.artist || "YouTube",
+                  cover: meta.cover || "",
+                  playing: action === "pause" ? false : (extra.playing !== undefined ? !!extra.playing : ytIsPlaying),
+                  currentTime: extra.currentTime !== undefined ? Number(extra.currentTime) : curTime,
+                  duration: dur,
+                  volume: hostMuted ? 0 : streamVolume,
+                  muted: hostMuted,
+                  playbackRate: Number(speed.value) || 1
+                };
+
+                ws.send(JSON.stringify({ type: "youtube-state", payload }));
+                ws.send(JSON.stringify({ type: "metadata", payload: { title: payload.title, artist: payload.artist, cover: payload.cover } }));
+              }
+
+              function mountOrLoadYtVideo(videoId, shouldPlay = true, seekSec = null, action = "load") {
+                if (!videoId) return;
+                ytCurrentVideoId = videoId;
+                ytIsPlaying = !!shouldPlay;
+                ytHostMount.classList.add("visible");
+                loadYouTubeIframeApi();
+
+                const p = ensureYtPlayer(videoId);
+                if (p && typeof p.loadVideoById === "function") {
+                  try {
+                    if (shouldPlay) {
+                      p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
+                    } else {
+                      p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
+                    }
+                    const volPct = Math.round((hostMuted ? 0 : streamVolume) * 100);
+                    p.setVolume(volPct);
+                    if (hostMuted) p.mute();
+                    else p.unMute();
+                    p.setPlaybackRate(Number(speed.value) || 1);
+                  } catch (e) {}
+                }
+                emitYtWsCommand(action, { videoId, playing: shouldPlay, currentTime: seekSec || 0 });
+              }
+
+              setInterval(() => {
+                if (searchMode !== "yt" && !ytCurrentVideoId) return;
+                if (!ytPlayer || typeof ytPlayer.getCurrentTime !== "function" || typeof ytPlayer.getDuration !== "function") return;
+                try {
+                  const cur = Number(ytPlayer.getCurrentTime()) || 0;
+                  const dur = Number(ytPlayer.getDuration()) || 0;
+                  if (dur > 0) {
+                    seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
+                  }
+                } catch (e) {}
+              }, 800);
 
               function getBestImage(images) {
                 if (!Array.isArray(images) || images.length === 0) return "";
@@ -881,50 +1075,137 @@ jobs:
                 return mapOnlineResults(rawSongs);
               }
 
-              async function runOnlineSearchNow() {
+              function mapYtSearchResults(rawItems = []) {
+                const list = Array.isArray(rawItems) ? rawItems : [];
+                const seen = new Set();
+                const out = [];
+
+                for (let i = 0; i < list.length; i++) {
+                  if (out.length >= MAX_SONGS_TOTAL) break;
+                  const item = list[i];
+                  const videoId = String(item?.id?.videoId || item?.videoId || "").trim();
+                  const snippet = item?.snippet || {};
+                  const title = decodeHtml(snippet?.title || item?.title || "").trim();
+                  const channel = decodeHtml(snippet?.channelTitle || item?.channelTitle || "YouTube").trim();
+                  const thumbs = snippet?.thumbnails || {};
+                  const cover =
+                    thumbs?.high?.url ||
+                    thumbs?.medium?.url ||
+                    thumbs?.default?.url ||
+                    (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
+
+                  if (!videoId || !title || seen.has(videoId)) continue;
+                  seen.add(videoId);
+
+                  out.push({
+                    id: videoId,
+                    videoId,
+                    isYouTube: true,
+                    title,
+                    artist: channel,
+                    album: "YouTube",
+                    cover,
+                    url: `https://www.youtube.com/watch?v=${videoId}`
+                  });
+                }
+
+                return out.slice(0, MAX_SONGS_TOTAL);
+              }
+
+              async function fetchYtQueryOnce(fullQuery) {
+                const clean = String(fullQuery || "").trim();
+                if (!clean) return [];
+
+                const url = `${YT_SEARCH_API_BASE}?q=${encodeURIComponent(clean)}`;
+                const res = await fetch(url);
+                if (!res.ok) {
+                  throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const rawItems = data?.items || data?.results || [];
+                return mapYtSearchResults(rawItems);
+              }
+
+              async function runSearchNow() {
                 const q = (songSearchInput?.value || "").trim();
-                if (!q) {
-                  onlineTracksMeta = [];
-                  tracksMeta = [];
-                  playlistEl.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`;
+                if (searchMode === "yt") {
+                  if (!q) {
+                    ytTracksMeta = [];
+                    tracksMeta = [];
+                    listItemsWrap.innerHTML = `<div class="empty-msg">YouTube search ke liye naam likh kar Search dabayein.</div>`;
+                    return;
+                  }
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Searching YouTube "${escapeHtml(q)}"...</div>`;
+                  try {
+                    const results = await fetchYtQueryOnce(q);
+                    ytTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
+                    tracksMeta = ytTracksMeta;
+                    if (!tracksMeta.length) {
+                      listItemsWrap.innerHTML = `<div class="empty-msg">Koi YouTube video nahi mila "${escapeHtml(q)}" ke liye.</div>`;
+                      return;
+                    }
+                    renderPlaylist();
+                  } catch (err) {
+                    listItemsWrap.innerHTML = `<div class="empty-msg">YouTube search error. Dobara search button dabayein.</div>`;
+                  }
                   return;
                 }
 
-                playlistEl.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
+                if (!q) {
+                  onlineTracksMeta = [];
+                  tracksMeta = [];
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`;
+                  return;
+                }
+
+                listItemsWrap.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
                 try {
                   const results = await fetchOnlineQueryOnce(q);
                   onlineTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
                   tracksMeta = onlineTracksMeta;
                   if (!tracksMeta.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">Koi online song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
+                    listItemsWrap.innerHTML = `<div class="empty-msg">Koi online song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
                     return;
                   }
                   renderPlaylist();
                 } catch (err) {
-                  playlistEl.innerHTML = `<div class="empty-msg">Online search error. Dobara search button dabayein.</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Online search error. Dobara search button dabayein.</div>`;
                 }
               }
 
-              function setOnlineSearchMode(active) {
-                isOnlineSearchMode = !!active;
-                onlineRadioBtn.checked = isOnlineSearchMode;
-                onlineRadioWrap.classList.toggle("active", isOnlineSearchMode);
-                searchSubmitBtn.classList.toggle("online-ready", isOnlineSearchMode);
-                songSearchInput.placeholder = isOnlineSearchMode
-                  ? "Full name likh kar Search dabayein..."
-                  : "Offline song, artist, album...";
+              function applySearchMode(nextMode) {
+                searchMode = nextMode;
+                const isOnline = searchMode === "online";
+                const isYt = searchMode === "yt";
 
-                if (isOnlineSearchMode) {
+                onlineRadioBtn.checked = isOnline;
+                ytRadioBtn.checked = isYt;
+                onlineRadioWrap.classList.toggle("active", isOnline);
+                ytRadioWrap.classList.toggle("active", isYt);
+                searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
+
+                if (isYt) {
+                  try { if (!player.paused) player.pause(); } catch (e) {}
+                  songSearchInput.placeholder = "YT video/song likh kar Search dabayein...";
+                  tracksMeta = ytTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  if (!tracksMeta.length) {
+                    listItemsWrap.innerHTML = `<div class="empty-msg">YT mode ON. Naam likh kar Search dabayein.</div>`;
+                  } else {
+                    renderPlaylist();
+                  }
+                } else if (isOnline) {
+                  songSearchInput.placeholder = "Full name likh kar Search dabayein...";
                   tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
+                    listItemsWrap.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
                   } else {
                     renderPlaylist();
                   }
                 } else {
+                  songSearchInput.placeholder = "Offline song, artist, album...";
                   tracksMeta = localTracksMeta.slice(0, MAX_SONGS_TOTAL);
                   if (!tracksMeta.length) {
-                    playlistEl.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
+                    listItemsWrap.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
                   } else {
                     renderPlaylist();
                   }
@@ -933,30 +1214,35 @@ jobs:
 
               onlineRadioWrap?.addEventListener("click", (e) => {
                 e.preventDefault();
-                setOnlineSearchMode(!isOnlineSearchMode);
+                applySearchMode(searchMode === "online" ? "offline" : "online");
+              });
+
+              ytRadioWrap?.addEventListener("click", (e) => {
+                e.preventDefault();
+                applySearchMode(searchMode === "yt" ? "offline" : "yt");
               });
 
               searchSubmitBtn?.addEventListener("click", () => {
-                if (!isOnlineSearchMode) {
-                  setOnlineSearchMode(true);
+                if (searchMode === "offline") {
+                  applySearchMode("online");
                 }
-                runOnlineSearchNow();
+                runSearchNow();
               });
 
               songSearchInput?.addEventListener("keydown", (e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  if (!isOnlineSearchMode) {
-                    setOnlineSearchMode(true);
+                  if (searchMode === "offline") {
+                    applySearchMode("online");
                   }
-                  runOnlineSearchNow();
+                  runSearchNow();
                 }
               });
 
               songSearchInput?.addEventListener("input", () => {
                 const val = songSearchInput.value || "";
                 clearSearchBtn?.classList.toggle("visible", val.trim().length > 0);
-                if (!isOnlineSearchMode) {
+                if (searchMode === "offline") {
                   renderPlaylist();
                 }
               });
@@ -964,10 +1250,14 @@ jobs:
               clearSearchBtn?.addEventListener("click", () => {
                 songSearchInput.value = "";
                 clearSearchBtn.classList.remove("visible");
-                if (isOnlineSearchMode) {
+                if (searchMode === "yt") {
+                  ytTracksMeta = [];
+                  tracksMeta = [];
+                  listItemsWrap.innerHTML = `<div class="empty-msg">YT mode ON. Naam likh kar Search dabayein.</div>`;
+                } else if (searchMode === "online") {
                   onlineTracksMeta = [];
                   tracksMeta = [];
-                  playlistEl.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
                 } else {
                   renderPlaylist();
                 }
@@ -993,6 +1283,14 @@ jobs:
                 volume.value = clamped.toFixed(2);
                 if (musicGain) {
                   musicGain.gain.value = micEnabled ? clamped * 0.12 : clamped;
+                }
+                if (ytPlayer && typeof ytPlayer.setVolume === "function") {
+                  try {
+                    ytPlayer.setVolume(Math.round((hostMuted ? 0 : clamped) * 100));
+                  } catch (e) {}
+                }
+                if (ytCurrentVideoId || searchMode === "yt") {
+                  emitYtWsCommand("volume", { volume: hostMuted ? 0 : clamped, muted: hostMuted });
                 }
               }
 
@@ -1038,6 +1336,18 @@ jobs:
                   hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
                 }
                 player.muted = hostMuted;
+                if (ytPlayer) {
+                  try {
+                    if (hostMuted) ytPlayer.mute();
+                    else {
+                      ytPlayer.unMute();
+                      ytPlayer.setVolume(Math.round(streamVolume * 100));
+                    }
+                  } catch (e) {}
+                }
+                if (ytCurrentVideoId || searchMode === "yt") {
+                  emitYtWsCommand("mute", { muted: hostMuted, volume: hostMuted ? 0 : streamVolume });
+                }
                 if (hostMuted) {
                   hostMuteBtn.classList.add("muted");
                   hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>';
@@ -1074,6 +1384,9 @@ jobs:
                 peerCount = Math.max(peerCount, targetIds.size);
                 updateListenersUI();
                 sendCurrentMetadata();
+                if (ytCurrentVideoId) {
+                  emitYtWsCommand("sync", { videoId: ytCurrentVideoId, playing: ytIsPlaying });
+                }
               }
 
               syncListenersBtn.onclick = () => {
@@ -1081,11 +1394,11 @@ jobs:
               };
 
               async function autoScanLocalSongs() {
-                if (!isOnlineSearchMode) {
-                  playlistEl.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
+                if (searchMode === "offline") {
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
                 }
                 localTracksMeta = [];
-                if (!isOnlineSearchMode) {
+                if (searchMode === "offline") {
                   tracksMeta = [];
                   currentIndex = -1;
                 }
@@ -1093,9 +1406,9 @@ jobs:
                 try {
                   if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
                     localTracksMeta = [];
-                    if (!isOnlineSearchMode) {
+                    if (searchMode === "offline") {
                       tracksMeta = [];
-                      playlistEl.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
+                      listItemsWrap.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
                     }
                     return;
                   }
@@ -1110,18 +1423,18 @@ jobs:
                     cover: s.cover || ""
                   }));
 
-                  if (!isOnlineSearchMode) {
+                  if (searchMode === "offline") {
                     tracksMeta = localTracksMeta;
                     if (!tracksMeta.length) {
-                      playlistEl.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
+                      listItemsWrap.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
                       return;
                     }
                     renderPlaylist();
                   }
                 } catch (err) {
                   const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
-                  if (!isOnlineSearchMode) {
-                    playlistEl.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
+                  if (searchMode === "offline") {
+                    listItemsWrap.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
                   }
                 }
               }
@@ -1129,7 +1442,7 @@ jobs:
               function renderPlaylist() {
                 if (!tracksMeta.length) return;
                 const cappedList = tracksMeta.slice(0, MAX_SONGS_TOTAL);
-                const q = isOnlineSearchMode ? "" : (songSearchInput?.value || "").trim().toLowerCase();
+                const q = searchMode === "offline" ? (songSearchInput?.value || "").trim().toLowerCase() : "";
                 const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
                 const frag = document.createDocumentFragment();
@@ -1182,12 +1495,12 @@ jobs:
                 });
 
                 if (visibleCount === 0) {
-                  playlistEl.innerHTML = `<div class="empty-msg">No matching song found for "${escapeHtml(q)}".</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">No matching song found for "${escapeHtml(q)}".</div>`;
                   return;
                 }
 
-                playlistEl.innerHTML = "";
-                playlistEl.appendChild(frag);
+                listItemsWrap.innerHTML = "";
+                listItemsWrap.appendChild(frag);
                 if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
 
@@ -1231,6 +1544,9 @@ jobs:
                       makePeer(id, true).catch(() => {});
                     }
                     sendCurrentMetadata();
+                  }
+                  if (ytCurrentVideoId) {
+                    emitYtWsCommand("sync", { videoId: ytCurrentVideoId, playing: ytIsPlaying });
                   }
                 };
 
@@ -1280,6 +1596,9 @@ jobs:
                   peerCount = Math.max(peerCount + 1, knownListeners.size);
                   updateListenersUI();
                   if (msg.id && isLiveActive) await makePeer(msg.id, false);
+                  if (ytCurrentVideoId) {
+                    emitYtWsCommand("sync", { videoId: ytCurrentVideoId, playing: ytIsPlaying });
+                  }
                 } else if (msg.type === "peer-left") {
                   if (msg.id) knownListeners.delete(msg.id);
                   peerCount = Math.max(0, Math.min(peerCount - 1, knownListeners.size || Math.max(0, peerCount - 1)));
@@ -1323,6 +1642,26 @@ jobs:
               };
 
               playPauseBtn.addEventListener("click", async () => {
+                const isYtItem = (searchMode === "yt") || !!tracksMeta[currentIndex]?.isYouTube;
+                if (isYtItem) {
+                  const meta = tracksMeta[currentIndex];
+                  const vid = meta?.videoId || ytCurrentVideoId;
+                  if (!vid) return;
+                  const p = ensureYtPlayer(vid);
+                  if (ytIsPlaying) {
+                    try { if (p && typeof p.pauseVideo === "function") p.pauseVideo(); } catch (e) {}
+                    ytIsPlaying = false;
+                    playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                    emitYtWsCommand("pause", { videoId: vid, playing: false });
+                  } else {
+                    try { if (p && typeof p.playVideo === "function") p.playVideo(); } catch (e) {}
+                    ytIsPlaying = true;
+                    playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    emitYtWsCommand("play", { videoId: vid, playing: true });
+                  }
+                  return;
+                }
+
                 if (!tracksMeta.length) return;
                 if (!player.src) {
                   await playSong(currentIndex >= 0 ? currentIndex : 0);
@@ -1349,10 +1688,26 @@ jobs:
               };
 
               seek.oninput = () => {
+                const isYtItem = (searchMode === "yt") || !!tracksMeta[currentIndex]?.isYouTube;
+                if (isYtItem) {
+                  if (ytPlayer && typeof ytPlayer.getDuration === "function" && typeof ytPlayer.seekTo === "function") {
+                    try {
+                      const dur = Number(ytPlayer.getDuration()) || 0;
+                      const targetSec = dur > 0 ? (Number(seek.value) / 100) * dur : 0;
+                      ytPlayer.seekTo(targetSec, true);
+                      clearTimeout(ytSeekTimer);
+                      ytSeekTimer = setTimeout(() => {
+                        emitYtWsCommand("seek", { currentTime: targetSec, playing: ytIsPlaying });
+                      }, 120);
+                    } catch (e) {}
+                  }
+                  return;
+                }
                 if (player.duration) player.currentTime = (seek.value / 100) * player.duration;
               };
 
               player.ontimeupdate = () => {
+                if (searchMode === "yt") return;
                 if (player.duration) seek.value = (player.currentTime / player.duration) * 100;
               };
 
@@ -1374,7 +1729,16 @@ jobs:
                 ensureAudioGraph();
                 applyStreamVolume(volume.value);
               };
-              speed.oninput = () => { player.playbackRate = speed.value; };
+              speed.oninput = () => {
+                const rate = Number(speed.value) || 1;
+                player.playbackRate = rate;
+                if (ytPlayer && typeof ytPlayer.setPlaybackRate === "function") {
+                  try { ytPlayer.setPlaybackRate(rate); } catch (e) {}
+                }
+                if (ytCurrentVideoId || searchMode === "yt") {
+                  emitYtWsCommand("speed", { playbackRate: rate });
+                }
+              };
 
               qualitySel.onchange = (e) => {
                 currentBitrate = parseInt(e.target.value, 10) || 128000;
@@ -1386,6 +1750,26 @@ jobs:
                 const meta = tracksMeta[i];
                 if (!meta) return;
                 currentIndex = i;
+
+                document.querySelectorAll("#listItemsWrap .song").forEach(el => el.classList.remove("active"));
+                const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
+                if (el) {
+                  el.classList.add("active");
+                  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
+                updateLiveBadge(i);
+
+                if (meta.isYouTube && meta.videoId) {
+                  try { if (!player.paused) player.pause(); } catch (e) {}
+                  seek.value = 0;
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                  mountOrLoadYtVideo(meta.videoId, true, 0, "play");
+                  if (isLiveActive && LiveServiceControl?.startLiveService) {
+                    LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
+                  }
+                  return;
+                }
+
                 ensureAudioGraph();
 
                 const isHttpUrl = /^https?:\/\//i.test(meta.url);
@@ -1397,14 +1781,6 @@ jobs:
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
                 } catch (err) {}
 
-                document.querySelectorAll(".song").forEach(el => el.classList.remove("active"));
-                const el = playlistEl.querySelector(`.song[data-index="${i}"]`);
-                if (el) {
-                  el.classList.add("active");
-                  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                }
-
-                updateLiveBadge(i);
                 await updateAllPeersTrack();
                 sendCurrentMetadata();
 
@@ -1427,8 +1803,8 @@ jobs:
               }
 
               function updateLiveBadge(i) {
-                document.querySelectorAll(".song .live-badge").forEach(n => n.remove());
-                const el = playlistEl.querySelector(`.song[data-index="${i}"]`);
+                document.querySelectorAll("#listItemsWrap .song .live-badge").forEach(n => n.remove());
+                const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
                 if (!el) return;
                 const badge = document.createElement("div");
                 badge.className = "live-badge";
