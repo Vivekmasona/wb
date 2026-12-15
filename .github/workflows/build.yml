@@ -119,33 +119,71 @@ jobs:
                 padding: 0 14px;
                 z-index: 20;
                 box-shadow: 0 2px 10px #000;
+                letter-spacing: 0.4px;
+              }
+
+              .brand-wrap {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                line-height: 1.08;
+                min-width: 0;
+              }
+
+              .brand-logo {
+                display: inline-flex;
+                align-items: baseline;
+                gap: 5px;
+                color: #ffffff;
                 font-weight: 700;
+                font-size: 1.04rem;
+                white-space: nowrap;
+              }
+
+              .brand-cap {
                 color: var(--accent);
-                font-size: 1.02rem;
-                letter-spacing: 0.5px;
+                font-size: 1.24rem;
+                font-weight: 900;
+                line-height: 1;
+                display: inline-block;
+              }
+
+              .brand-dev {
+                margin-top: 2px;
+                font-size: 0.63rem;
+                font-weight: 500;
+                letter-spacing: 0.45px;
+                color: rgba(255, 255, 255, 0.24);
+                white-space: nowrap;
               }
 
               .header-right {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                font-size: 0.82rem;
-                font-weight: 500;
+                font-size: 0.8rem;
+                font-weight: 600;
+                flex-shrink: 0;
               }
 
               #quality {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
                 background: rgba(255,255,255,0.06);
                 border: 1px solid #26262c;
-                color: #eee;
-                padding: 4px 8px;
-                border-radius: 6px;
-                min-width: 92px;
+                color: #f1f1f1;
+                padding: 5px 9px;
+                border-radius: 7px;
+                min-width: 98px;
                 text-align: center;
+                white-space: nowrap;
               }
 
-              #listeners {
-                color: #ddd;
-                font-weight: 500;
+              #quality i {
+                color: var(--accent);
+                font-size: 0.78rem;
               }
 
               #statusDot {
@@ -197,6 +235,7 @@ jobs:
                 align-items: center;
                 gap: 5px;
                 flex-shrink: 0;
+                min-width: 0;
               }
 
               .online-radio-wrap {
@@ -268,6 +307,21 @@ jobs:
 
               .online-radio-wrap.active .online-radio-label {
                 color: var(--green);
+              }
+
+              #allSongCount {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 4px 7px;
+                border-radius: 8px;
+                background: rgba(255, 43, 43, 0.1);
+                border: 1px solid rgba(255, 43, 43, 0.28);
+                color: #f3f3f7;
+                font-size: 0.7rem;
+                font-weight: 700;
+                white-space: nowrap;
+                flex-shrink: 0;
               }
 
               .host-top-actions {
@@ -731,6 +785,10 @@ jobs:
               }
 
               @media (max-width: 600px) {
+                .brand-logo { font-size: 0.96rem; gap: 4px; }
+                .brand-cap { font-size: 1.14rem; }
+                .brand-dev { font-size: 0.58rem; }
+                #quality { min-width: 88px; padding: 4px 7px; font-size: 0.74rem; }
                 .sidebar { width: 70px; }
                 .host-mute-bar {
                   left: 70px;
@@ -739,15 +797,19 @@ jobs:
                 }
                 .online-radio-wrap {
                   padding: 3px 5px;
-                  gap: 4px;
+                  gap: 3px;
                 }
                 .online-radio-label {
-                  font-size: 0.68rem;
+                  font-size: 0.66rem;
+                }
+                #allSongCount {
+                  padding: 3px 6px;
+                  font-size: 0.65rem;
                 }
                 #syncListenersBtn,
                 #hostMuteBtn {
                   padding: 4px 6px;
-                  font-size: 0.68rem;
+                  font-size: 0.66rem;
                 }
                 .search-bar { left: 70px; }
                 main { left: 70px; }
@@ -759,10 +821,16 @@ jobs:
           </head>
           <body>
             <header>
-              Bihar FM Studio
+              <div class="brand-wrap">
+                <div class="brand-logo" aria-label="Bihar FM Studio">
+                  <span><span class="brand-cap">B</span>ihar</span>
+                  <span><span class="brand-cap">F</span>M</span>
+                  <span>Studio</span>
+                </div>
+                <div class="brand-dev">Dev Vivek Masona</div>
+              </div>
               <div class="header-right">
-                <div id="quality">Quality: 128 kbps</div>
-                <div id="listeners">Listeners: 0</div>
+                <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128 kbps</span></div>
                 <div id="statusDot"></div>
               </div>
             </header>
@@ -779,6 +847,7 @@ jobs:
                   <span class="radio-dot"></span>
                   <span class="online-radio-label">YT</span>
                 </label>
+                <span id="allSongCount" title="Total Scanned Local Songs">All: 0</span>
               </div>
               <div class="host-top-actions">
                 <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
@@ -845,13 +914,13 @@ jobs:
               const WS_URL = "wss://fmconnector.onrender.com";
               const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
               const YT_SEARCH_API_BASE = "https://self-lac.vercel.app/v3-api";
-              const MAX_SONGS_TOTAL = 100;
+              const MAX_ONLINE_SONGS = 100;
 
               const { MusicScanner, LiveServiceControl, PipControl } = window.Capacitor?.Plugins || {};
 
               const statusDot = document.getElementById("statusDot");
-              const listenersEl = document.getElementById("listeners");
-              const qualityDisplay = document.getElementById("quality");
+              const qualityText = document.getElementById("qualityText");
+              const allSongCountEl = document.getElementById("allSongCount");
               const qualitySel = document.getElementById("qualitySel");
               const onlineRadioWrap = document.getElementById("onlineRadioWrap");
               const onlineRadioBtn = document.getElementById("onlineRadioBtn");
@@ -908,6 +977,12 @@ jobs:
               let hostMonitorGain = null;
               let streamDest = null;
 
+              function updateAllSongCountBadge() {
+                if (allSongCountEl) {
+                  allSongCountEl.textContent = `All: ${localTracksMeta.length}`;
+                }
+              }
+
               function isHostYtActive() {
                 return searchMode === "yt" || !!tracksMeta[currentIndex]?.isYouTube;
               }
@@ -934,6 +1009,43 @@ jobs:
                   .replace(/&amp;/g, "&")
                   .replace(/&lt;/g, "<")
                   .replace(/&gt;/g, ">");
+              }
+
+              function normalizeSongKey(title = "", artist = "") {
+                const cleanTitle = String(title || "")
+                  .toLowerCase()
+                  .replace(/\(.*?\)|\[.*?\]/g, "")
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                  .trim();
+                const cleanArtist = String(artist || "")
+                  .toLowerCase()
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                  .trim();
+                return `${cleanTitle}__${cleanArtist}`;
+              }
+
+              function dedupeTracks(list = []) {
+                const seenExact = new Set();
+                const seenTitle = new Set();
+                const out = [];
+
+                for (const item of list) {
+                  if (!item || !item.title || !item.url) continue;
+                  const exactKey = normalizeSongKey(item.title, item.artist);
+                  const titleOnlyKey = String(item.title || "")
+                    .toLowerCase()
+                    .replace(/\(.*?\)|\[.*?\]/g, "")
+                    .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                    .trim();
+
+                  if (seenExact.has(exactKey) || (titleOnlyKey && seenTitle.has(titleOnlyKey))) {
+                    continue;
+                  }
+                  seenExact.add(exactKey);
+                  if (titleOnlyKey) seenTitle.add(titleOnlyKey);
+                  out.push(item);
+                }
+                return out;
               }
 
               function loadYouTubeIframeApi() {
@@ -1062,11 +1174,10 @@ jobs:
 
               function mapOnlineResults(rawSongs = []) {
                 const list = Array.isArray(rawSongs) ? rawSongs : [];
-                const seen = new Set();
                 const out = [];
 
                 for (let i = 0; i < list.length; i++) {
-                  if (out.length >= MAX_SONGS_TOTAL) break;
+                  if (out.length >= MAX_ONLINE_SONGS) break;
                   const item = list[i];
                   const title = decodeHtml(item?.name || item?.title || "").trim();
                   const artist = extractSingersText(item) || "Bihar FM Artist";
@@ -1075,9 +1186,6 @@ jobs:
                   const cover = getBestImage(item?.image) || item?.cover || "";
 
                   if (!title || !url) continue;
-                  const key = `${String(item?.id || "")}__${title.toLowerCase()}__${artist.toLowerCase()}`;
-                  if (seen.has(key)) continue;
-                  seen.add(key);
 
                   out.push({
                     id: String(item?.id || i),
@@ -1089,14 +1197,14 @@ jobs:
                   });
                 }
 
-                return out.slice(0, MAX_SONGS_TOTAL);
+                return dedupeTracks(out).slice(0, MAX_ONLINE_SONGS);
               }
 
               async function fetchOnlineQueryOnce(fullQuery) {
                 const clean = String(fullQuery || "").trim();
                 if (!clean) return [];
 
-                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(clean)}&limit=${MAX_SONGS_TOTAL}`;
+                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(clean)}&limit=${MAX_ONLINE_SONGS}`;
                 const res = await fetch(url);
                 if (!res.ok) {
                   throw new Error(`HTTP ${res.status}`);
@@ -1112,7 +1220,7 @@ jobs:
                 const out = [];
 
                 for (let i = 0; i < list.length; i++) {
-                  if (out.length >= MAX_SONGS_TOTAL) break;
+                  if (out.length >= MAX_ONLINE_SONGS) break;
                   const item = list[i];
                   const videoId = String(item?.id?.videoId || item?.videoId || "").trim();
                   const snippet = item?.snippet || {};
@@ -1140,7 +1248,7 @@ jobs:
                   });
                 }
 
-                return out.slice(0, MAX_SONGS_TOTAL);
+                return out.slice(0, MAX_ONLINE_SONGS);
               }
 
               async function fetchYtQueryOnce(fullQuery) {
@@ -1169,7 +1277,7 @@ jobs:
                   listItemsWrap.innerHTML = `<div class="empty-msg">Searching YouTube "${escapeHtml(q)}"...</div>`;
                   try {
                     const results = await fetchYtQueryOnce(q);
-                    ytTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
+                    ytTracksMeta = results.slice(0, MAX_ONLINE_SONGS);
                     tracksMeta = ytTracksMeta;
                     if (!tracksMeta.length) {
                       listItemsWrap.innerHTML = `<div class="empty-msg">Koi YouTube video nahi mila "${escapeHtml(q)}" ke liye.</div>`;
@@ -1192,7 +1300,7 @@ jobs:
                 listItemsWrap.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
                 try {
                   const results = await fetchOnlineQueryOnce(q);
-                  onlineTracksMeta = results.slice(0, MAX_SONGS_TOTAL);
+                  onlineTracksMeta = results.slice(0, MAX_ONLINE_SONGS);
                   tracksMeta = onlineTracksMeta;
                   if (!tracksMeta.length) {
                     listItemsWrap.innerHTML = `<div class="empty-msg">Koi online song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
@@ -1218,7 +1326,7 @@ jobs:
 
                 if (isYt) {
                   songSearchInput.placeholder = "YT video likh kar Search dabayein...";
-                  tracksMeta = ytTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  tracksMeta = ytTracksMeta.slice(0, MAX_ONLINE_SONGS);
                   if (!tracksMeta.length) {
                     listItemsWrap.innerHTML = `<div class="empty-msg">Host YT mode ON. Naam likh kar Search dabayein.</div>`;
                   } else {
@@ -1230,7 +1338,7 @@ jobs:
                   notifyNativePipAvailability();
                   try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
                   songSearchInput.placeholder = "Full name likh kar Search dabayein...";
-                  tracksMeta = onlineTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  tracksMeta = onlineTracksMeta.slice(0, MAX_ONLINE_SONGS);
                   if (!tracksMeta.length) {
                     listItemsWrap.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
                   } else {
@@ -1242,7 +1350,7 @@ jobs:
                   notifyNativePipAvailability();
                   try { if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo(); } catch (e) {}
                   songSearchInput.placeholder = "Offline song, artist, album...";
-                  tracksMeta = localTracksMeta.slice(0, MAX_SONGS_TOTAL);
+                  tracksMeta = dedupeTracks(localTracksMeta);
                   if (!tracksMeta.length) {
                     listItemsWrap.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
                   } else {
@@ -1425,11 +1533,65 @@ jobs:
                 syncAllListeners(true);
               };
 
+              function applyCoverUpdatesToDom(updates = []) {
+                if (!Array.isArray(updates) || !updates.length) return;
+                const mapById = new Map();
+                for (const u of updates) {
+                  if (u && u.id && u.cover) {
+                    mapById.set(String(u.id), u.cover);
+                  }
+                }
+                if (!mapById.size) return;
+
+                let changed = false;
+                for (const track of localTracksMeta) {
+                  const art = mapById.get(String(track.id));
+                  if (art && track.cover !== art) {
+                    track.cover = art;
+                    changed = true;
+                  }
+                }
+                if (!changed) return;
+
+                if (searchMode === "offline") {
+                  for (const [id, art] of mapById.entries()) {
+                    const row = listItemsWrap.querySelector(`.song[data-song-id="${CSS.escape(id)}"]`);
+                    if (!row) continue;
+                    const coverBox = row.querySelector(".cover");
+                    if (!coverBox) continue;
+                    const existingImg = coverBox.querySelector("img");
+                    if (existingImg) {
+                      if (existingImg.src !== art) existingImg.src = art;
+                    } else {
+                      coverBox.innerHTML = "";
+                      const img = document.createElement("img");
+                      img.src = art;
+                      img.alt = row.querySelector(".title")?.textContent || "Cover";
+                      img.loading = "lazy";
+                      img.decoding = "async";
+                      img.onerror = () => {
+                        img.remove();
+                        coverBox.innerHTML = '<i class="fa-solid fa-music"></i>';
+                      };
+                      coverBox.appendChild(img);
+                    }
+                  }
+                }
+              }
+
+              if (MusicScanner && typeof MusicScanner.addListener === "function") {
+                MusicScanner.addListener("onCoverArtBatch", (data) => {
+                  const batch = Array.isArray(data?.covers) ? data.covers : [];
+                  applyCoverUpdatesToDom(batch);
+                });
+              }
+
               async function autoScanLocalSongs() {
                 if (searchMode === "offline") {
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Loading songs &amp; artists...</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Loading all local songs...</div>`;
                 }
                 localTracksMeta = [];
+                updateAllSongCountBadge();
                 if (searchMode === "offline") {
                   tracksMeta = [];
                   currentIndex = -1;
@@ -1438,6 +1600,7 @@ jobs:
                 try {
                   if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
                     localTracksMeta = [];
+                    updateAllSongCountBadge();
                     if (searchMode === "offline") {
                       tracksMeta = [];
                       listItemsWrap.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
@@ -1445,15 +1608,17 @@ jobs:
                     return;
                   }
                   const res = await MusicScanner.scanAllSongs();
-                  const list = Array.isArray(res?.songs) ? res.songs.slice(0, MAX_SONGS_TOTAL) : [];
-                  localTracksMeta = list.map((s, idx) => ({
-                    id: s.id || String(idx),
+                  const list = Array.isArray(res?.songs) ? res.songs : [];
+                  const mapped = list.map((s, idx) => ({
+                    id: String(s.id || idx),
                     title: s.title || "Unknown Track",
                     artist: s.artist || "Unknown Artist",
                     album: s.album || "",
                     url: s.url,
                     cover: s.cover || ""
                   }));
+                  localTracksMeta = dedupeTracks(mapped);
+                  updateAllSongCountBadge();
 
                   if (searchMode === "offline") {
                     tracksMeta = localTracksMeta;
@@ -1462,6 +1627,11 @@ jobs:
                       return;
                     }
                     renderPlaylist();
+                  }
+
+                  if (localTracksMeta.length && typeof MusicScanner.loadCoversForSongs === "function") {
+                    const ids = localTracksMeta.map((t) => String(t.id));
+                    MusicScanner.loadCoversForSongs({ ids }).catch(() => {});
                   }
                 } catch (err) {
                   const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
@@ -1473,14 +1643,16 @@ jobs:
 
               function renderPlaylist() {
                 if (!tracksMeta.length) return;
-                const cappedList = tracksMeta.slice(0, MAX_SONGS_TOTAL);
+                const sourceList = searchMode === "offline"
+                  ? dedupeTracks(tracksMeta)
+                  : tracksMeta.slice(0, MAX_ONLINE_SONGS);
                 const q = searchMode === "offline" ? (songSearchInput?.value || "").trim().toLowerCase() : "";
                 const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
                 const frag = document.createDocumentFragment();
                 let visibleCount = 0;
 
-                cappedList.forEach((track, idx) => {
+                sourceList.forEach((track, idx) => {
                   const hay = `${track.title || ""} ${track.artist || ""} ${track.album || ""}`.toLowerCase();
                   if (words.length && !words.every(w => hay.includes(w))) return;
 
@@ -1488,6 +1660,7 @@ jobs:
                   const item = document.createElement("div");
                   item.className = "song" + (idx === currentIndex ? " active" : "");
                   item.dataset.index = idx;
+                  item.dataset.songId = String(track.id || idx);
 
                   const cover = document.createElement("div");
                   cover.className = "cover";
@@ -1495,7 +1668,7 @@ jobs:
                     const img = document.createElement("img");
                     img.src = track.cover;
                     img.alt = track.title;
-                    img.loading = "eager";
+                    img.loading = "lazy";
                     img.decoding = "async";
                     img.onerror = () => {
                       img.remove();
@@ -1644,9 +1817,7 @@ jobs:
                 }
               }
 
-              function updateListenersUI() {
-                listenersEl.textContent = `Listeners: ${peerCount}`;
-              }
+              function updateListenersUI() {}
               function setStatusLoading(flag) {
                 statusDot.classList.toggle("loading", !!flag);
               }
@@ -1759,7 +1930,9 @@ jobs:
 
               qualitySel.onchange = (e) => {
                 currentBitrate = parseInt(e.target.value, 10) || 128000;
-                qualityDisplay.textContent = `Quality: ${Math.round(currentBitrate / 1000)} kbps`;
+                if (qualityText) {
+                  qualityText.textContent = `${Math.round(currentBitrate / 1000)} kbps`;
+                }
                 setAllSendersBitrate(currentBitrate);
               };
 
@@ -2082,8 +2255,10 @@ jobs:
           import java.io.ByteArrayOutputStream;
           import java.util.ArrayList;
           import java.util.HashMap;
+          import java.util.HashSet;
           import java.util.List;
           import java.util.Map;
+          import java.util.Set;
 
           @CapacitorPlugin(name = "MusicScanner")
           public class MusicScannerPlugin extends Plugin {
@@ -2130,6 +2305,91 @@ jobs:
                   }
               }
 
+              @PluginMethod
+              public void loadCoversForSongs(PluginCall call) {
+                  JSArray idsArr = call.getArray("ids");
+                  final List<Long> targetIds = new ArrayList<>();
+                  if (idsArr != null) {
+                      for (int i = 0; i < idsArr.length(); i++) {
+                          try {
+                              long parsed = Long.parseLong(String.valueOf(idsArr.get(i)));
+                              if (parsed > 0) targetIds.add(parsed);
+                          } catch (Exception ignored) {}
+                      }
+                  }
+                  call.resolve();
+
+                  if (targetIds.isEmpty()) return;
+
+                  new Thread(() -> {
+                      try {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          Map<Long, String> albumArtMap = loadAlbumArtOnly(resolver);
+                          Map<Long, Long> idToAlbumId = new HashMap<>();
+
+                          Cursor c = resolver.query(
+                              MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                              new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ALBUM_ID},
+                              null,
+                              null,
+                              null
+                          );
+                          if (c != null) {
+                              int idCol = c.getColumnIndex(MediaStore.Audio.Media._ID);
+                              int albCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
+                              while (c.moveToNext()) {
+                                  long mid = idCol >= 0 ? c.getLong(idCol) : 0;
+                                  long aid = albCol >= 0 ? c.getLong(albCol) : 0;
+                                  if (mid > 0) idToAlbumId.put(mid, aid);
+                              }
+                              c.close();
+                          }
+
+                          JSArray batch = new JSArray();
+                          for (Long songId : targetIds) {
+                              String cover = "";
+                              Long aid = idToAlbumId.get(songId);
+                              if (aid != null && aid > 0) {
+                                  String aPath = albumArtMap.get(aid);
+                                  if (aPath != null && !aPath.trim().isEmpty()) {
+                                      java.io.File f = new java.io.File(aPath.trim());
+                                      if (f.exists() && f.length() > 0) {
+                                          cover = Uri.fromFile(f).toString();
+                                      }
+                                  }
+                              }
+
+                              if (cover.isEmpty()) {
+                                  Uri contentUri = ContentUris.withAppendedId(
+                                      MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId
+                                  );
+                                  cover = extractEmbeddedCover(contentUri);
+                              }
+
+                              if (!cover.isEmpty()) {
+                                  JSObject entry = new JSObject();
+                                  entry.put("id", String.valueOf(songId));
+                                  entry.put("cover", cover);
+                                  batch.put(entry);
+                              }
+
+                              if (batch.length() >= 8) {
+                                  JSObject payload = new JSObject();
+                                  payload.put("covers", batch);
+                                  notifyListeners("onCoverArtBatch", payload);
+                                  batch = new JSArray();
+                              }
+                          }
+
+                          if (batch.length() > 0) {
+                              JSObject payload = new JSObject();
+                              payload.put("covers", batch);
+                              notifyListeners("onCoverArtBatch", payload);
+                          }
+                      } catch (Exception ignored) {}
+                  }).start();
+              }
+
               public static void onActivityPermissionResult(int requestCode, int[] grantResults) {
                   if (requestCode != AUDIO_REQ_CODE) return;
                   PluginCall call = pendingScanCall;
@@ -2157,6 +2417,38 @@ jobs:
                       || t.contains("/acr/")
                       || t.contains("phone record")
                       || t.contains("rec_");
+              }
+
+              private String normalizeKey(String input) {
+                  if (input == null) return "";
+                  return input.toLowerCase()
+                      .replaceAll("\\\\([^)]*\\\\)|\\\\[[^]]*\\\\]", " ")
+                      .replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ")
+                      .trim();
+              }
+
+              private Map<Long, String> loadAlbumArtOnly(ContentResolver resolver) {
+                  Map<Long, String> map = new HashMap<>();
+                  try {
+                      String[] proj = {
+                          MediaStore.Audio.Albums._ID,
+                          MediaStore.Audio.Albums.ALBUM_ART
+                      };
+                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, proj, null, null, null);
+                      if (c != null) {
+                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID);
+                          int imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                          while (c.moveToNext()) {
+                              long aid = idCol >= 0 ? c.getLong(idCol) : 0;
+                              String aPath = imgCol >= 0 ? c.getString(imgCol) : "";
+                              if (aid > 0 && aPath != null && !aPath.isEmpty()) {
+                                  map.put(aid, aPath);
+                              }
+                          }
+                          c.close();
+                      }
+                  } catch (Exception ignored) {}
+                  return map;
               }
 
               private Map<Long, String[]> loadAlbumLookup(ContentResolver resolver) {
@@ -2189,32 +2481,23 @@ jobs:
                   return map;
               }
 
-              private String resolveCrispCoverArt(ContentResolver resolver, String albumPath, Uri contentUri, int decodedCount) {
-                  if (albumPath != null && !albumPath.trim().isEmpty()) {
-                      java.io.File f = new java.io.File(albumPath.trim());
-                      if (f.exists() && f.length() > 0) {
-                          return Uri.fromFile(f).toString();
-                      }
-                  }
-
-                  if (decodedCount < 35) {
-                      MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                      try {
-                          retriever.setDataSource(getContext(), contentUri);
-                          byte[] art = retriever.getEmbeddedPicture();
-                          if (art != null && art.length > 0) {
-                              Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
-                              if (bmp != null) {
-                                  Bitmap scaled = Bitmap.createScaledBitmap(bmp, 256, 256, true);
-                                  ByteArrayOutputStream out = new ByteArrayOutputStream();
-                                  scaled.compress(Bitmap.CompressFormat.JPEG, 88, out);
-                                  return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-                              }
+              private String extractEmbeddedCover(Uri contentUri) {
+                  MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                  try {
+                      retriever.setDataSource(getContext(), contentUri);
+                      byte[] art = retriever.getEmbeddedPicture();
+                      if (art != null && art.length > 0) {
+                          Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
+                          if (bmp != null) {
+                              Bitmap scaled = Bitmap.createScaledBitmap(bmp, 220, 220, true);
+                              ByteArrayOutputStream out = new ByteArrayOutputStream();
+                              scaled.compress(Bitmap.CompressFormat.JPEG, 82, out);
+                              return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
                           }
-                      } catch (Exception ignored) {
-                      } finally {
-                          try { retriever.release(); } catch (Exception ignored) {}
                       }
+                  } catch (Exception ignored) {
+                  } finally {
+                      try { retriever.release(); } catch (Exception ignored) {}
                   }
                   return "";
               }
@@ -2222,6 +2505,8 @@ jobs:
               private void fetchSongs(PluginCall call) {
                   new Thread(() -> {
                       JSArray songList = new JSArray();
+                      Set<String> seenTitles = new HashSet<>();
+                      Set<String> seenTitleArtist = new HashSet<>();
                       try {
                           ContentResolver resolver = getContext().getContentResolver();
                           Map<Long, String[]> albumLookup = loadAlbumLookup(resolver);
@@ -2250,11 +2535,7 @@ jobs:
                               int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
                               int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
 
-                              int decodedCovers = 0;
-
                               while (cursor.moveToNext()) {
-                                  if (songList.length() >= 100) break;
-
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
                                   String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
                                   String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
@@ -2263,14 +2544,6 @@ jobs:
                                   String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
                                   long duration = durCol >= 0 ? cursor.getLong(durCol) : 0;
                                   int isMusic = musicCol >= 0 ? cursor.getInt(musicCol) : 1;
-
-                                  if (isMusic == 0) {
-                                      continue;
-                                  }
-
-                                  if (duration > 0 && duration < 20000) {
-                                      continue;
-                                  }
 
                                   String combined = (title != null ? title : "") + " "
                                       + (artist != null ? artist : "") + " "
@@ -2281,15 +2554,13 @@ jobs:
                                       continue;
                                   }
 
+                                  if (isMusic == 0 && duration > 0 && duration < 10000) {
+                                      continue;
+                                  }
+
                                   String[] albumInfo = albumLookup.get(albumId);
                                   String albumArtist = albumInfo != null ? albumInfo[0] : "";
                                   String albumArtPath = albumInfo != null ? albumInfo[1] : "";
-
-                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
-                                  String cover = resolveCrispCoverArt(resolver, albumArtPath, contentUri, decodedCovers);
-                                  if (!cover.isEmpty() && cover.startsWith("data:image")) {
-                                      decodedCovers++;
-                                  }
 
                                   String cleanTitle = (title != null && !title.trim().isEmpty())
                                       ? title.trim()
@@ -2308,6 +2579,24 @@ jobs:
                                       cleanArtist = "Bihar FM Artist";
                                   }
 
+                                  String normTitle = normalizeKey(cleanTitle);
+                                  String normTitleArtist = normTitle + "__" + normalizeKey(cleanArtist);
+                                  if ((!normTitle.isEmpty() && seenTitles.contains(normTitle))
+                                      || seenTitleArtist.contains(normTitleArtist)) {
+                                      continue;
+                                  }
+                                  if (!normTitle.isEmpty()) seenTitles.add(normTitle);
+                                  seenTitleArtist.add(normTitleArtist);
+
+                                  String cover = "";
+                                  if (!albumArtPath.trim().isEmpty()) {
+                                      java.io.File f = new java.io.File(albumArtPath.trim());
+                                      if (f.exists() && f.length() > 0) {
+                                          cover = Uri.fromFile(f).toString();
+                                      }
+                                  }
+
+                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
                                   JSObject item = new JSObject();
                                   item.put("id", String.valueOf(id));
                                   item.put("title", cleanTitle);
