@@ -2424,36 +2424,35 @@ jobs:
                   activeInstance.fetchSongs(call);
               }
 
-              private boolean isRecordingOrNonSong(String text) {
-                  if (text == null || text.isEmpty()) return false;
-                  String t = text.toLowerCase();
-                  return t.contains("call_rec")
-                      || t.contains("call recording")
-                      || t.contains("call_recording")
-                      || t.contains("call-recording")
-                      || t.contains("record_call")
-                      || t.contains("recording")
-                      || t.contains("recordings")
-                      || t.contains("sound_recorder")
-                      || t.contains("voicerecorder")
-                      || t.contains("voice recorder")
-                      || t.contains("voice note")
-                      || t.contains("whatsapp")
-                      || t.contains("ptt-")
-                      || t.contains("aud-")
-                      || t.contains("voicemail")
-                      || t.contains("cubeacr")
-                      || t.contains("/acr/")
-                      || t.contains("phone record")
-                      || t.contains("rec_")
-                      || t.contains("rec-")
-                      || t.matches(".*\\\\bcall\\\\b.*")
-                      || t.matches(".*\\\\brec\\\\b.*")
-                      || t.matches(".*\\\\brecord(ed|ing|s)?\\\\b.*")
-                      || t.matches(".*\\\\bvoice\\\\b.*")
-                      || t.endsWith(".amr")
-                      || t.endsWith(".3gp")
-                      || t.endsWith(".opus");
+              private boolean isCallRecordingPath(String relPath, String filePath, String displayName) {
+                  String p1 = relPath != null ? relPath.toLowerCase().replace("\\\\", "/") : "";
+                  String p2 = filePath != null ? filePath.toLowerCase().replace("\\\\", "/") : "";
+                  String fn = displayName != null ? displayName.toLowerCase() : "";
+
+                  boolean inRecordFolder = p1.contains("recordings/record/")
+                      || p1.endsWith("recordings/record")
+                      || p2.contains("/recordings/record/")
+                      || p2.endsWith("/recordings/record");
+
+                  if (inRecordFolder) {
+                      return true;
+                  }
+
+                  return p1.contains("call_rec")
+                      || p2.contains("call_rec")
+                      || p1.contains("call recording")
+                      || p2.contains("call recording")
+                      || p1.contains("call_recording")
+                      || p2.contains("call_recording")
+                      || p1.contains("call-recording")
+                      || p2.contains("call-recording")
+                      || p1.contains("cubeacr")
+                      || p2.contains("cubeacr")
+                      || fn.startsWith("call_")
+                      || fn.startsWith("call-")
+                      || fn.endsWith(".amr")
+                      || fn.endsWith(".3gp")
+                      || fn.endsWith(".opus");
               }
 
               private String normalizeKey(String input) {
@@ -2555,14 +2554,8 @@ jobs:
                           projList.add(MediaStore.Audio.Media.ALBUM);
                           projList.add(MediaStore.Audio.Media.ALBUM_ID);
                           projList.add(MediaStore.Audio.Media.DISPLAY_NAME);
-                          projList.add(MediaStore.Audio.Media.DURATION);
-                          projList.add(MediaStore.Audio.Media.IS_MUSIC);
-                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                              projList.add(MediaStore.Audio.Media.RELATIVE_PATH);
-                          }
-                          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                              projList.add(MediaStore.Audio.Media.DATA);
-                          }
+                          projList.add(MediaStore.Audio.Media.RELATIVE_PATH);
+                          projList.add(MediaStore.Audio.Media.DATA);
                           String[] projection = projList.toArray(new String[0]);
 
                           String sortOrder = MediaStore.Audio.Media._ID + " DESC";
@@ -2575,12 +2568,8 @@ jobs:
                               int albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM);
                               int albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
                               int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
-                              int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
-                              int musicCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC);
-                              int relPathCol = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                                  ? cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) : -1;
-                              int dataCol = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                                  ? cursor.getColumnIndex(MediaStore.Audio.Media.DATA) : -1;
+                              int relPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH);
+                              int dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
 
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
@@ -2589,23 +2578,10 @@ jobs:
                                   String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
                                   long albumId = albumIdCol >= 0 ? cursor.getLong(albumIdCol) : 0;
                                   String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
-                                  long duration = durCol >= 0 ? cursor.getLong(durCol) : 0;
-                                  int isMusic = musicCol >= 0 ? cursor.getInt(musicCol) : 1;
                                   String relPath = relPathCol >= 0 ? cursor.getString(relPathCol) : null;
                                   String filePath = dataCol >= 0 ? cursor.getString(dataCol) : null;
 
-                                  String combined = (title != null ? title : "") + " "
-                                      + (artist != null ? artist : "") + " "
-                                      + (album != null ? album : "") + " "
-                                      + (displayName != null ? displayName : "") + " "
-                                      + (relPath != null ? relPath : "") + " "
-                                      + (filePath != null ? filePath : "");
-
-                                  if (isRecordingOrNonSong(combined)) {
-                                      continue;
-                                  }
-
-                                  if (isMusic == 0 && duration > 0 && duration < 35000) {
+                                  if (isCallRecordingPath(relPath, filePath, displayName)) {
                                       continue;
                                   }
 
