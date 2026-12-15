@@ -2626,38 +2626,68 @@ jobs:
 
           python3 - << 'PY'
           from pathlib import Path
-          import re
+          import xml.etree.ElementTree as ET
 
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
-          xml = manifest_path.read_text(encoding="utf-8")
+          ANDROID_NS = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ANDROID_NS)
+          A = f"{{{ANDROID_NS}}}"
 
-          perms = [
-              '<uses-permission android:name="android.permission.INTERNET" />',
-              '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
-              '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />',
-              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
-              '<uses-permission android:name="android.permission.WAKE_LOCK" />',
-              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />'
+          tree = ET.parse(manifest_path)
+          root = tree.getroot()
+
+          desired_perms = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WAKE_LOCK",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
           ]
-          for p in perms:
-              if p not in xml:
-                  xml = xml.replace("<application", p + "\n    <application", 1)
 
-          service_tag = '<service android:name=".LiveBroadcastService" android:enabled="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />'
-          if service_tag not in xml:
-              xml = xml.replace("</application>", "    " + service_tag + "\n    </application>", 1)
+          existing_perms = {
+              el.attrib.get(f"{A}name")
+              for el in root.findall("uses-permission")
+          }
 
-          if 'android:supportsPictureInPicture="true"' not in xml:
-              xml = re.sub(
-                  r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*)(/?>)',
-                  r'\1 android:supportsPictureInPicture="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"\2',
-                  xml,
-                  count=1
+          insert_idx = 0
+          for idx, child in enumerate(list(root)):
+              if child.tag == "uses-permission":
+                  insert_idx = idx + 1
+
+          for perm in desired_perms:
+              if perm not in existing_perms:
+                  elem = ET.Element("uses-permission", {f"{A}name": perm})
+                  if perm == "android.permission.READ_EXTERNAL_STORAGE":
+                      elem.attrib[f"{A}maxSdkVersion"] = "32"
+                  root.insert(insert_idx, elem)
+                  insert_idx += 1
+
+          app = root.find("application")
+          if app is not None:
+              for act in app.findall("activity"):
+                  act_name = act.attrib.get(f"{A}name", "")
+                  if "MainActivity" in act_name:
+                      act.attrib[f"{A}supportsPictureInPicture"] = "true"
+                      act.attrib[f"{A}configChanges"] = (
+                          "screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+                      )
+
+              has_service = any(
+                  svc.attrib.get(f"{A}name") == ".LiveBroadcastService"
+                  for svc in app.findall("service")
               )
+              if not has_service:
+                  svc = ET.SubElement(app, "service", {
+                      f"{A}name": ".LiveBroadcastService",
+                      f"{A}enabled": "true",
+                      f"{A}exported": "false",
+                      f"{A}foregroundServiceType": "mediaPlayback",
+                  })
 
-          manifest_path.write_text(xml, encoding="utf-8")
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
           PY
 
       - name: Sync Capacitor & Build Debug APK
