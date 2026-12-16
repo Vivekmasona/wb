@@ -68,7 +68,7 @@ jobs:
             printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Bihar FM Host HTML (FullScreen + Fast Artists + Crisp Art + HD Audio + m.youtube.com)
+      - name: Write Bihar FM Host HTML (FullScreen + Fast Artists + Crisp Art + HD Audio)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -588,7 +588,7 @@ jobs:
                 top: 0;
                 z-index: 12;
                 width: 100%;
-                height: 220px;
+                height: 185px;
                 border-radius: 12px;
                 overflow: hidden;
                 background: #050507;
@@ -642,7 +642,6 @@ jobs:
               .debug-actions {
                 display: inline-flex;
                 gap: 6px;
-                flex-wrap: wrap;
               }
 
               .debug-mini-btn {
@@ -670,7 +669,7 @@ jobs:
               }
 
               .debug-logs {
-                max-height: 190px;
+                max-height: 170px;
                 overflow-y: auto;
                 background: #08090d;
                 border: 1px solid #1e2030;
@@ -691,11 +690,6 @@ jobs:
                 border-bottom: 1px dashed #1a1c2b;
                 padding-bottom: 3px;
                 word-break: break-all;
-              }
-
-              .debug-log-item.ump-hit {
-                color: #00ff80;
-                font-weight: 700;
               }
 
               .empty-msg {
@@ -965,7 +959,7 @@ jobs:
               <div class="header-right">
                 <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128k</span></div>
                 <div id="listeners"><i class="fa-solid fa-headphones"></i><span id="listenersCount">0</span></div>
-                <button id="debugBtn" type="button" title="Show m.youtube.com UMP & Playback URL Logs"><i class="fa-solid fa-bug"></i><span>Debug</span></button>
+                <button id="debugBtn" type="button" title="Show UMP & Request Debug Logs"><i class="fa-solid fa-bug"></i><span>Debug</span></button>
                 <div id="statusDot"></div>
               </div>
             </header>
@@ -977,7 +971,7 @@ jobs:
                   <span class="radio-dot"></span>
                   <span class="online-radio-label">Online</span>
                 </label>
-                <label id="ytRadioWrap" class="online-radio-wrap" title="m.youtube.com Player & Native UMP Capture">
+                <label id="ytRadioWrap" class="online-radio-wrap" title="Host-Only YouTube Player & PiP">
                   <input id="ytRadioBtn" type="radio" name="searchMode" value="yt" />
                   <span class="radio-dot"></span>
                   <span class="online-radio-label">YT</span>
@@ -1030,21 +1024,21 @@ jobs:
             </div>
 
             <main id="playlist">
-              <div id="ytHostMount"></div>
+              <div id="ytHostMount"><div id="ytPlayerContainer"></div></div>
               <div id="umpDebugPanel">
                 <div class="debug-top-row">
-                  <span class="debug-title">m.youtube.com &amp; Google Playback URL Inspector</span>
+                  <span class="debug-title">YT UMP &amp; Request Inspector</span>
                   <div class="debug-actions">
-                    <button id="openMytHomeBtn" class="debug-mini-btn" type="button">m.youtube.com</button>
+                    <button id="inspectUmpBtn" class="debug-mini-btn" type="button">Scan Perf/UMP</button>
                     <button id="copyDebugBtn" class="debug-mini-btn" type="button">Copy</button>
                     <button id="clearDebugBtn" class="debug-mini-btn" type="button">Clear</button>
                   </div>
                 </div>
                 <div id="umpSummaryBox" class="debug-meta-box">
-                  Source: m.youtube.com | Mode: offline | YT ID: none | Last Playback URL: waiting...
+                  MIME: application/vnd.yt-ump (YouTube SABR chunks) | Mode: offline | YT ID: none
                 </div>
                 <div id="debugLogsList" class="debug-logs">
-                  <div class="debug-log-item">Native WebViewInterceptor ready. YT mode par video chalayein — googlevideo.com/videoplayback &amp; vnd.yt-ump requests yahin dikhengi.</div>
+                  <div class="debug-log-item">Debug ready. Open YT or Online search to see requests.</div>
                 </div>
               </div>
               <div id="listItemsWrap" style="display:flex;flex-direction:column;gap:10px;">
@@ -1066,6 +1060,8 @@ jobs:
               const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
               const YT_SEARCH_API_BASE = "https://self-lac.vercel.app/v3-api";
               const MAX_ONLINE_SONGS = 100;
+              const CURRENT_YEAR = String(new Date().getFullYear());
+              const PREV_YEAR = String(new Date().getFullYear() - 1);
 
               const { MusicScanner, LiveServiceControl, PipControl } = window.Capacitor?.Plugins || {};
 
@@ -1077,7 +1073,7 @@ jobs:
               const umpDebugPanel = document.getElementById("umpDebugPanel");
               const umpSummaryBox = document.getElementById("umpSummaryBox");
               const debugLogsList = document.getElementById("debugLogsList");
-              const openMytHomeBtn = document.getElementById("openMytHomeBtn");
+              const inspectUmpBtn = document.getElementById("inspectUmpBtn");
               const copyDebugBtn = document.getElementById("copyDebugBtn");
               const clearDebugBtn = document.getElementById("clearDebugBtn");
               const qualitySel = document.getElementById("qualitySel");
@@ -1125,10 +1121,9 @@ jobs:
               let peerCount = 0;
               let currentBitrate = parseInt(qualitySel.value, 10) || 128000;
 
+              let ytPlayer = null;
               let ytCurrentVideoId = "";
               let ytIsPlaying = false;
-              let lastGooglePlaybackUrl = "";
-              let lastPlaybackMime = "";
               const debugEntries = [];
 
               function formatTimeNow() {
@@ -1138,51 +1133,26 @@ jobs:
 
               function updateUmpSummary() {
                 if (!umpSummaryBox) return;
-                const shortUrl = lastGooglePlaybackUrl
-                  ? (lastGooglePlaybackUrl.length > 130 ? lastGooglePlaybackUrl.slice(0, 130) + "..." : lastGooglePlaybackUrl)
-                  : "waiting for m.youtube.com videoplayback...";
+                const playerState = ytPlayer && typeof ytPlayer.getPlayerState === "function"
+                  ? ytPlayer.getPlayerState()
+                  : "n/a";
                 umpSummaryBox.textContent =
-                  `Source: https://m.youtube.com | Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | Playing: ${ytIsPlaying}\n` +
-                  `Last MIME: ${lastPlaybackMime || "n/a"}\n` +
-                  `Google Playback URL: ${shortUrl}`;
+                  `Format: application/vnd.yt-ump (YouTube SABR chunk stream)\n` +
+                  `Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | YT State: ${playerState} | Playing: ${ytIsPlaying}\n` +
+                  `Note: Cross-origin videoplayback chunks inside YT iframe are parsed by YouTube's player; API/XHR/Fetch & resource entries appear below.`;
               }
 
-              function pushDebugLog(category, detail, isUmpHit = false) {
+              function pushDebugLog(category, detail) {
                 const line = `[${formatTimeNow()}] [${category}] ${detail}`;
-                debugEntries.unshift({ text: line, isUmpHit: !!isUmpHit });
-                if (debugEntries.length > 100) debugEntries.pop();
+                debugEntries.unshift(line);
+                if (debugEntries.length > 80) debugEntries.pop();
 
                 if (!debugLogsList) return;
                 debugLogsList.innerHTML = debugEntries
-                  .map((entry) => `<div class="debug-log-item${entry.isUmpHit ? " ump-hit" : ""}">${escapeHtml(entry.text)}</div>`)
+                  .map((entry) => `<div class="debug-log-item">${escapeHtml(entry)}</div>`)
                   .join("");
                 updateUmpSummary();
               }
-
-              window.addEventListener("nativeNetLog", (e) => {
-                const d = e?.detail || {};
-                const url = String(d.url || "");
-                const method = String(d.method || "GET");
-                const mime = String(d.mime || "");
-                const status = d.status != null ? ` (${d.status})` : "";
-                const lower = `${url} ${mime}`.toLowerCase();
-                const isVideoPlayback = lower.includes("videoplayback") || lower.includes("googlevideo.com");
-                const isUmp = lower.includes("vnd.yt-ump") || lower.includes("ump");
-
-                if (isVideoPlayback) {
-                  lastGooglePlaybackUrl = url;
-                  if (mime) lastPlaybackMime = mime;
-                }
-                if (isUmp && mime) {
-                  lastPlaybackMime = mime;
-                }
-
-                const tag = isUmp
-                  ? "VND.YT-UMP"
-                  : (isVideoPlayback ? "VIDEOPLAYBACK" : "M.YT NET");
-                const mimePart = mime ? ` | mime="${mime}"` : "";
-                pushDebugLog(tag, `${method}${status}${mimePart} ${url}`, isVideoPlayback || isUmp);
-              });
 
               (function installRequestLogger() {
                 const origFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -1196,15 +1166,10 @@ jobs:
                       const res = await origFetch(input, init);
                       const ms = Math.round(performance.now() - start);
                       const ct = res.headers?.get("content-type") || "unknown";
-                      const isUmp = ct.toLowerCase().includes("ump") || url.toLowerCase().includes("videoplayback");
-                      if (url.toLowerCase().includes("videoplayback")) {
-                        lastGooglePlaybackUrl = url;
-                        lastPlaybackMime = ct;
-                      }
+                      const isUmp = ct.toLowerCase().includes("ump");
                       pushDebugLog(
                         isUmp ? "UMP HIT <-" : "FETCH <-",
-                        `${res.status} (${ms}ms) ct="${ct}" ${url}`,
-                        isUmp
+                        `${res.status} (${ms}ms) ct="${ct}" ${url}`
                       );
                       return res;
                     } catch (err) {
@@ -1214,24 +1179,67 @@ jobs:
                     }
                   };
                 }
+
+                if (window.XMLHttpRequest) {
+                  const origOpen = XMLHttpRequest.prototype.open;
+                  const origSend = XMLHttpRequest.prototype.send;
+                  XMLHttpRequest.prototype.open = function (method, url) {
+                    this._dbgMethod = method;
+                    this._dbgUrl = String(url || "");
+                    this._dbgStart = performance.now();
+                    return origOpen.apply(this, arguments);
+                  };
+                  XMLHttpRequest.prototype.send = function () {
+                    pushDebugLog("XHR ->", `${this._dbgMethod || "GET"} ${this._dbgUrl || ""}`);
+                    this.addEventListener("loadend", () => {
+                      const ms = Math.round(performance.now() - (this._dbgStart || performance.now()));
+                      let ct = "";
+                      try { ct = this.getResponseHeader("content-type") || ""; } catch (e) {}
+                      pushDebugLog("XHR <-", `${this.status} (${ms}ms) ct="${ct}" ${this._dbgUrl || ""}`);
+                    });
+                    return origSend.apply(this, arguments);
+                  };
+                }
               })();
+
+              function scanPerformanceEntriesForUmp() {
+                try {
+                  const entries = performance.getEntriesByType("resource") || [];
+                  const matched = entries.filter((e) => {
+                    const n = String(e.name || "").toLowerCase();
+                    return n.includes("videoplayback") || n.includes("ump") || n.includes("googlevideo") || n.includes("youtube") || n.includes("v3-api");
+                  });
+                  if (!matched.length) {
+                    pushDebugLog("PERF SCAN", `Total resources: ${entries.length}. No videoplayback/UMP resource visible yet.`);
+                    return;
+                  }
+                  const recent = matched.slice(-6);
+                  recent.forEach((e) => {
+                    const size = e.transferSize || e.encodedBodySize || 0;
+                    pushDebugLog("PERF RES", `${Math.round(e.duration)}ms | ${size}B | ${e.name}`);
+                  });
+                } catch (err) {
+                  pushDebugLog("PERF ERR", String(err?.message || err));
+                }
+              }
 
               debugBtn?.addEventListener("click", () => {
                 const nextVisible = !umpDebugPanel.classList.contains("visible");
                 umpDebugPanel.classList.toggle("visible", nextVisible);
                 debugBtn.classList.toggle("active", nextVisible);
                 updateUmpSummary();
+                if (nextVisible) {
+                  scanPerformanceEntriesForUmp();
+                }
               });
 
-              openMytHomeBtn?.addEventListener("click", () => {
-                if (searchMode !== "yt") {
-                  applySearchMode("yt");
-                }
-                mountMytUrl("https://m.youtube.com");
+              inspectUmpBtn?.addEventListener("click", () => {
+                updateUmpSummary();
+                scanPerformanceEntriesForUmp();
               });
 
               copyDebugBtn?.addEventListener("click", () => {
-                const text = `${umpSummaryBox?.textContent || ""}\n\n${debugEntries.map((x) => x.text).join("\n")}`;
+                const text = `${umpSummaryBox?.textContent || ""}\n\n${debugEntries.join("\n")}`;
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                   navigator.clipboard.writeText(text).then(() => {
                     pushDebugLog("DEBUG", "Copied logs to clipboard.");
@@ -1241,8 +1249,6 @@ jobs:
 
               clearDebugBtn?.addEventListener("click", () => {
                 debugEntries.length = 0;
-                lastGooglePlaybackUrl = "";
-                lastPlaybackMime = "";
                 if (debugLogsList) {
                   debugLogsList.innerHTML = `<div class="debug-log-item">Logs cleared.</div>`;
                 }
@@ -1266,38 +1272,28 @@ jobs:
                 return searchMode === "yt" || !!tracksMeta[currentIndex]?.isYouTube;
               }
 
-              function mountMytUrl(targetUrl) {
-                if (!targetUrl || !ytHostMount) return;
-                ytHostMount.classList.add("visible");
-                ytHostMount.innerHTML = "";
-                const frame = document.createElement("iframe");
-                frame.id = "mYtFrame";
-                frame.src = targetUrl;
-                frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-                frame.setAttribute("allowfullscreen", "true");
-                ytHostMount.appendChild(frame);
-                pushDebugLog("M.YT LOAD", `Loading ${targetUrl}`);
-              }
-
-              function mountHostYtVideo(videoId, shouldPlay = true) {
-                if (!videoId) return;
-                ytCurrentVideoId = videoId;
-                ytIsPlaying = !!shouldPlay;
-                const mYtUrl = `https://m.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-                mountMytUrl(mYtUrl);
-                notifyNativePipAvailability();
-                updateUmpSummary();
-              }
-
               function clearYouTubePlayer() {
                 ytCurrentVideoId = "";
                 ytIsPlaying = false;
                 ytTracksMeta = [];
                 ytHostMount.classList.remove("visible");
-                ytHostMount.innerHTML = "";
                 document.body.classList.remove("pip-active");
                 notifyNativePipAvailability();
-                pushDebugLog("M.YT CLEAR", "m.youtube.com frame cleared & hidden.");
+                if (ytPlayer) {
+                  try {
+                    if (typeof ytPlayer.stopVideo === "function") ytPlayer.stopVideo();
+                    else if (typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+                  } catch (e) {}
+                  try {
+                    if (typeof ytPlayer.destroy === "function") ytPlayer.destroy();
+                  } catch (e) {}
+                  ytPlayer = null;
+                }
+                const mountWrap = document.getElementById("ytPlayerContainer");
+                if (!mountWrap && ytHostMount) {
+                  ytHostMount.innerHTML = '<div id="ytPlayerContainer"></div>';
+                }
+                pushDebugLog("YT CLEAR", "YouTube player cleared & hidden.");
               }
 
               function notifyNativePipAvailability() {
@@ -1310,6 +1306,9 @@ jobs:
               window.addEventListener("pipModeChanged", (e) => {
                 const inPip = !!(e?.detail && e.detail.inPip);
                 document.body.classList.toggle("pip-active", inPip);
+                if (inPip && ytPlayer && typeof ytPlayer.playVideo === "function") {
+                  try { ytPlayer.playVideo(); } catch (err) {}
+                }
               });
 
               function decodeHtml(str = "") {
@@ -1357,6 +1356,110 @@ jobs:
                 }
                 return out;
               }
+
+              function loadYouTubeIframeApi() {
+                if (window.YT && window.YT.Player) return;
+                if (document.getElementById("yt-iframe-api-script")) return;
+                const tag = document.createElement("script");
+                tag.id = "yt-iframe-api-script";
+                tag.src = "https://www.youtube.com/iframe_api";
+                document.head.appendChild(tag);
+                pushDebugLog("YT API", "Loading https://www.youtube.com/iframe_api");
+              }
+
+              window.onYouTubeIframeAPIReady = function () {
+                pushDebugLog("YT API", "onYouTubeIframeAPIReady fired.");
+                if (ytCurrentVideoId && searchMode === "yt") {
+                  mountHostYtVideo(ytCurrentVideoId, ytIsPlaying, 0);
+                }
+              };
+
+              function ensureYtPlayer(videoId) {
+                loadYouTubeIframeApi();
+                if (!window.YT || !window.YT.Player) return null;
+                if (!ytPlayer) {
+                  ytPlayer = new window.YT.Player("ytPlayerContainer", {
+                    width: "100%",
+                    height: "100%",
+                    videoId: videoId || "",
+                    playerVars: {
+                      autoplay: 1,
+                      controls: 1,
+                      rel: 0,
+                      modestbranding: 1,
+                      playsinline: 1
+                    },
+                    events: {
+                      onReady: (ev) => {
+                        pushDebugLog("YT PLAYER", `Ready (videoId=${videoId || "none"})`);
+                        try {
+                          ev.target.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
+                          if (hostMuted) ev.target.mute();
+                          else ev.target.unMute();
+                          ev.target.setPlaybackRate(Number(speed.value) || 1);
+                          if (videoId && ytIsPlaying) ev.target.playVideo();
+                        } catch (e) {}
+                      },
+                      onStateChange: (ev) => {
+                        const YTState = window.YT?.PlayerState || {};
+                        pushDebugLog("YT STATE", `code=${ev.data} | id=${ytCurrentVideoId}`);
+                        if (ev.data === YTState.PLAYING) {
+                          ytIsPlaying = true;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                          notifyNativePipAvailability();
+                          setTimeout(scanPerformanceEntriesForUmp, 1200);
+                        } else if (ev.data === YTState.PAUSED) {
+                          ytIsPlaying = false;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          notifyNativePipAvailability();
+                        } else if (ev.data === YTState.ENDED) {
+                          ytIsPlaying = false;
+                          notifyNativePipAvailability();
+                          if (searchMode === "yt" && ytTracksMeta.length) {
+                            playSong((currentIndex + 1) % ytTracksMeta.length);
+                          }
+                        }
+                      }
+                    }
+                  });
+                }
+                return ytPlayer;
+              }
+
+              function mountHostYtVideo(videoId, shouldPlay = true, seekSec = 0) {
+                if (!videoId) return;
+                ytCurrentVideoId = videoId;
+                ytIsPlaying = !!shouldPlay;
+                ytHostMount.classList.add("visible");
+                notifyNativePipAvailability();
+                loadYouTubeIframeApi();
+                pushDebugLog("YT LOAD", `Mounting videoId=${videoId}, autoplay=${shouldPlay}`);
+
+                const p = ensureYtPlayer(videoId);
+                if (p && typeof p.loadVideoById === "function") {
+                  try {
+                    if (shouldPlay) p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
+                    else p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
+                    p.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
+                    if (hostMuted) p.mute();
+                    else p.unMute();
+                    p.setPlaybackRate(Number(speed.value) || 1);
+                  } catch (e) {}
+                }
+              }
+
+              setInterval(() => {
+                if (!isHostYtActive() || !ytPlayer) return;
+                try {
+                  if (typeof ytPlayer.getCurrentTime === "function" && typeof ytPlayer.getDuration === "function") {
+                    const cur = Number(ytPlayer.getCurrentTime()) || 0;
+                    const dur = Number(ytPlayer.getDuration()) || 0;
+                    if (dur > 0) {
+                      seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
+                    }
+                  }
+                } catch (e) {}
+              }, 800);
 
               function getBestImage(images) {
                 if (!Array.isArray(images) || images.length === 0) return "";
@@ -1426,13 +1529,61 @@ jobs:
                 return mapOnlineResults(rawSongs);
               }
 
-              function mapYtSearchResults(rawItems = []) {
+              function isUnwantedYtVideo(title = "", channel = "", rawQuery = "") {
+                const t = String(title || "").toLowerCase();
+                const c = String(channel || "").toLowerCase();
+                const q = String(rawQuery || "").toLowerCase();
+                const combined = `${t} ${c}`;
+
+                const blockedTerms = [
+                  "#shorts", "shorts", "whatsapp status", "status video", "status",
+                  "ringtone", "reel", "reels", "reaction", "review", "trailer",
+                  "teaser", "making", "behind the scenes", "scene", "clip",
+                  "comedy", "funny", "prank", "dance cover", "cover song",
+                  "dj remix", "remix", "8d", "slowed", "reverb", "mashup",
+                  "karaoke", "instrumental", "bgm", "unplugged"
+                ];
+
+                for (const term of blockedTerms) {
+                  if (combined.includes(term) && !q.includes(term)) {
+                    return true;
+                  }
+                }
+                return false;
+              }
+
+              function scoreYtOriginalAndNew(item, rawQuery = "", isRecommended = false) {
+                const t = String(item.title || "").toLowerCase();
+                const c = String(item.artist || "").toLowerCase();
+                const q = String(rawQuery || "").toLowerCase().trim();
+                let score = isRecommended ? 8 : 20;
+
+                if (t.includes("official") || t.includes("original")) score += 30;
+                if (t.includes("video song") || t.includes("full song") || t.includes("song")) score += 16;
+                if (t.includes("audio") || t.includes("lyrics") || t.includes("jukebox")) score += 10;
+                if (c.includes("official") || c.includes("music") || c.includes("records") || c.includes("series")) score += 14;
+                if (t.includes(CURRENT_YEAR) || c.includes(CURRENT_YEAR)) score += 28;
+                else if (t.includes(PREV_YEAR) || c.includes(PREV_YEAR)) score += 14;
+                if (t.includes("new song") || t.includes("latest")) score += 18;
+                if (q && t.includes(q)) score += 22;
+
+                return score;
+              }
+
+              function normalizeYtTitleForDedupe(title = "") {
+                return String(title || "")
+                  .toLowerCase()
+                  .replace(/\(.*?\)|\[.*?\]|\|.*$/g, "")
+                  .replace(/\b(official|video|song|full|hd|4k|lyrics|audio|new|latest|2026|2025)\b/gi, " ")
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+                  .trim();
+              }
+
+              function mapYtSearchResults(rawItems = [], rawQuery = "", isRecommended = false) {
                 const list = Array.isArray(rawItems) ? rawItems : [];
-                const seen = new Set();
                 const out = [];
 
                 for (let i = 0; i < list.length; i++) {
-                  if (out.length >= MAX_ONLINE_SONGS) break;
                   const item = list[i];
                   const videoId = String(item?.id?.videoId || item?.videoId || "").trim();
                   const snippet = item?.snippet || {};
@@ -1445,28 +1596,29 @@ jobs:
                     thumbs?.default?.url ||
                     (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
 
-                  if (!videoId || !title || seen.has(videoId)) continue;
-                  seen.add(videoId);
+                  if (!videoId || !title) continue;
+                  if (isUnwantedYtVideo(title, channel, rawQuery)) continue;
 
-                  out.push({
+                  const mapped = {
                     id: videoId,
                     videoId,
                     isYouTube: true,
                     title,
-                    artist: channel,
-                    album: "m.youtube.com",
+                    artist: isRecommended ? `${channel} • Recommended` : channel,
+                    album: isRecommended ? "Recommended" : "YouTube Original",
                     cover,
-                    url: `https://m.youtube.com/watch?v=${videoId}`
-                  });
+                    url: `https://www.youtube.com/watch?v=${videoId}`,
+                    _score: scoreYtOriginalAndNew({ title, artist: channel }, rawQuery, isRecommended)
+                  };
+                  out.push(mapped);
                 }
 
-                return out.slice(0, MAX_ONLINE_SONGS);
+                return out;
               }
 
-              async function fetchYtQueryOnce(fullQuery) {
-                const clean = String(fullQuery || "").trim();
+              async function fetchYtSingleQuery(qText, isRecommended = false) {
+                const clean = String(qText || "").trim();
                 if (!clean) return [];
-
                 const url = `${YT_SEARCH_API_BASE}?q=${encodeURIComponent(clean)}`;
                 const res = await fetch(url);
                 if (!res.ok) {
@@ -1474,7 +1626,62 @@ jobs:
                 }
                 const data = await res.json();
                 const rawItems = data?.items || data?.results || [];
-                return mapYtSearchResults(rawItems);
+                return mapYtSearchResults(rawItems, clean, isRecommended);
+              }
+
+              async function fetchSmartYtResults(fullQuery) {
+                const clean = String(fullQuery || "").trim();
+                if (!clean) return [];
+
+                const primaryQueries = [
+                  clean,
+                  `${clean} official song ${CURRENT_YEAR}`,
+                  `${clean} original video song`,
+                  `${clean} new song ${CURRENT_YEAR}`
+                ];
+
+                const recommendedQueries = [
+                  `${clean} hits ${CURRENT_YEAR}`,
+                  `new ${clean} songs ${CURRENT_YEAR}`,
+                  `${clean} best songs`
+                ];
+
+                const primaryPromises = primaryQueries.map((q) =>
+                  fetchYtSingleQuery(q, false).catch(() => [])
+                );
+                const recPromises = recommendedQueries.map((q) =>
+                  fetchYtSingleQuery(q, true).catch(() => [])
+                );
+
+                const [primarySets, recSets] = await Promise.all([
+                  Promise.all(primaryPromises),
+                  Promise.all(recPromises)
+                ]);
+
+                const combined = [
+                  ...primarySets.flat(),
+                  ...recSets.flat()
+                ];
+
+                combined.sort((a, b) => (b._score || 0) - (a._score || 0));
+
+                const seenIds = new Set();
+                const seenNormTitles = new Set();
+                const finalList = [];
+
+                for (const item of combined) {
+                  if (finalList.length >= MAX_ONLINE_SONGS) break;
+                  if (!item.videoId || seenIds.has(item.videoId)) continue;
+
+                  const normT = normalizeYtTitleForDedupe(item.title);
+                  if (normT && seenNormTitles.has(normT)) continue;
+
+                  seenIds.add(item.videoId);
+                  if (normT) seenNormTitles.add(normT);
+                  finalList.push(item);
+                }
+
+                return finalList;
               }
 
               async function runSearchNow() {
@@ -1483,16 +1690,17 @@ jobs:
                   if (!q) {
                     ytTracksMeta = [];
                     tracksMeta = [];
-                    listItemsWrap.innerHTML = `<div class="empty-msg">m.youtube.com search ke liye naam likh kar Search dabayein.</div>`;
+                    listItemsWrap.innerHTML = `<div class="empty-msg">YouTube smart search ke liye song/artist naam likh kar Search dabayein.</div>`;
                     return;
                   }
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Searching YouTube "${escapeHtml(q)}"...</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Smart searching originals, ${CURRENT_YEAR} new songs &amp; recommendations for "${escapeHtml(q)}"...</div>`;
                   try {
-                    const results = await fetchYtQueryOnce(q);
+                    const results = await fetchSmartYtResults(q);
                     ytTracksMeta = results.slice(0, MAX_ONLINE_SONGS);
                     tracksMeta = ytTracksMeta;
+                    pushDebugLog("YT SMART", `Found ${tracksMeta.length} clean original/new/rec results for "${q}"`);
                     if (!tracksMeta.length) {
-                      listItemsWrap.innerHTML = `<div class="empty-msg">Koi YouTube video nahi mila "${escapeHtml(q)}" ke liye.</div>`;
+                      listItemsWrap.innerHTML = `<div class="empty-msg">Koi clean original YouTube song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
                       return;
                     }
                     renderPlaylist();
@@ -1537,11 +1745,11 @@ jobs:
                 updateUmpSummary();
 
                 if (isYt) {
-                  songSearchInput.placeholder = "m.youtube.com video likh kar Search dabayein...";
+                  songSearchInput.placeholder = "Original/New/Rec YT song likh kar Search dabayein...";
                   tracksMeta = ytTracksMeta.slice(0, MAX_ONLINE_SONGS);
                   notifyNativePipAvailability();
                   if (!tracksMeta.length) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">m.youtube.com mode ON. Naam likh kar Search dabayein.</div>`;
+                    listItemsWrap.innerHTML = `<div class="empty-msg">Host YT Smart Mode ON. Naam likh kar Search dabayein.</div>`;
                   } else {
                     renderPlaylist();
                   }
@@ -1607,7 +1815,7 @@ jobs:
                 if (searchMode === "yt") {
                   ytTracksMeta = [];
                   tracksMeta = [];
-                  listItemsWrap.innerHTML = `<div class="empty-msg">m.youtube.com mode ON. Naam likh kar Search dabayein.</div>`;
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Host YT Smart Mode ON. Naam likh kar Search dabayein.</div>`;
                 } else if (searchMode === "online") {
                   onlineTracksMeta = [];
                   tracksMeta = [];
@@ -1637,6 +1845,11 @@ jobs:
                 volume.value = clamped.toFixed(2);
                 if (musicGain) {
                   musicGain.gain.value = micEnabled ? clamped * 0.12 : clamped;
+                }
+                if (ytPlayer && typeof ytPlayer.setVolume === "function") {
+                  try {
+                    ytPlayer.setVolume(Math.round((hostMuted ? 0 : clamped) * 100));
+                  } catch (e) {}
                 }
               }
 
@@ -1682,6 +1895,15 @@ jobs:
                   hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
                 }
                 player.muted = hostMuted;
+                if (ytPlayer) {
+                  try {
+                    if (hostMuted) ytPlayer.mute();
+                    else {
+                      ytPlayer.unMute();
+                      ytPlayer.setVolume(Math.round(streamVolume * 100));
+                    }
+                  } catch (e) {}
+                }
                 if (hostMuted) {
                   hostMuteBtn.classList.add("muted");
                   hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>';
@@ -2057,10 +2279,16 @@ jobs:
                 if (isHostYtActive()) {
                   const vid = tracksMeta[currentIndex]?.videoId || ytCurrentVideoId;
                   if (!vid) return;
-                  ytIsPlaying = !ytIsPlaying;
-                  playPauseBtn.innerHTML = ytIsPlaying
-                    ? '<i class="fa-solid fa-pause"></i>'
-                    : '<i class="fa-solid fa-play"></i>';
+                  const p = ensureYtPlayer(vid);
+                  if (ytIsPlaying) {
+                    try { if (p && typeof p.pauseVideo === "function") p.pauseVideo(); } catch (e) {}
+                    ytIsPlaying = false;
+                    playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                  } else {
+                    try { if (p && typeof p.playVideo === "function") p.playVideo(); } catch (e) {}
+                    ytIsPlaying = true;
+                    playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                  }
                   notifyNativePipAvailability();
                   updateUmpSummary();
                   return;
@@ -2092,7 +2320,16 @@ jobs:
               };
 
               seek.oninput = () => {
-                if (isHostYtActive()) return;
+                if (isHostYtActive()) {
+                  if (ytPlayer && typeof ytPlayer.getDuration === "function" && typeof ytPlayer.seekTo === "function") {
+                    try {
+                      const dur = Number(ytPlayer.getDuration()) || 0;
+                      const targetSec = dur > 0 ? (Number(seek.value) / 100) * dur : 0;
+                      ytPlayer.seekTo(targetSec, true);
+                    } catch (e) {}
+                  }
+                  return;
+                }
                 if (player.duration) player.currentTime = (seek.value / 100) * player.duration;
               };
 
@@ -2122,6 +2359,9 @@ jobs:
               speed.oninput = () => {
                 const rate = Number(speed.value) || 1;
                 player.playbackRate = rate;
+                if (ytPlayer && typeof ytPlayer.setPlaybackRate === "function") {
+                  try { ytPlayer.setPlaybackRate(rate); } catch (e) {}
+                }
               };
 
               qualitySel.onchange = (e) => {
@@ -2146,9 +2386,12 @@ jobs:
                 updateLiveBadge(i);
 
                 if (meta.isYouTube && meta.videoId) {
+                  ytCurrentVideoId = meta.videoId;
+                  ytIsPlaying = true;
                   seek.value = 0;
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                  mountHostYtVideo(meta.videoId, true);
+                  mountHostYtVideo(meta.videoId, true, 0);
+                  updateUmpSummary();
                   return;
                 }
 
@@ -2959,23 +3202,16 @@ jobs:
           import android.view.View;
           import android.view.Window;
           import android.view.WindowManager;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebResourceResponse;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
           import androidx.annotation.NonNull;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
-          import com.getcapacitor.BridgeWebViewClient;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import java.util.Locale;
-          import java.util.Map;
-          import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
               private static volatile boolean ytPipEligible = false;
@@ -2992,63 +3228,6 @@ jobs:
                   super.onCreate(savedInstanceState);
                   setVolumeControlStream(AudioManager.STREAM_MUSIC);
                   applyImmersiveFullScreen();
-                  configureWebViewAndNetInspector();
-              }
-
-              private void configureWebViewAndNetInspector() {
-                  if (getBridge() == null || getBridge().getWebView() == null) return;
-                  WebView wv = getBridge().getWebView();
-                  WebSettings settings = wv.getSettings();
-                  if (settings != null) {
-                      settings.setMediaPlaybackRequiresUserGesture(false);
-                      settings.setDomStorageEnabled(true);
-                      settings.setJavaScriptEnabled(true);
-                  }
-
-                  wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
-                      @Override
-                      public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                          if (request != null && request.getUrl() != null) {
-                              String url = request.getUrl().toString();
-                              String lower = url.toLowerCase(Locale.US);
-                              if (lower.contains("videoplayback")
-                                  || lower.contains("googlevideo.com")
-                                  || lower.contains("vnd.yt-ump")
-                                  || lower.contains("ump")
-                                  || lower.contains("m.youtube.com/youtubei")
-                                  || lower.contains("youtube.com/youtubei")) {
-                                  String method = request.getMethod() != null ? request.getMethod() : "GET";
-                                  String mimeHint = "";
-                                  Map<String, String> headers = request.getRequestHeaders();
-                                  if (headers != null) {
-                                      String accept = headers.get("Accept");
-                                      if (accept != null) mimeHint = accept;
-                                  }
-                                  if (lower.contains("ump")) {
-                                      mimeHint = "application/vnd.yt-ump";
-                                  }
-                                  dispatchNativeNetLogToWeb(method, url, mimeHint);
-                              }
-                          }
-                          return super.shouldInterceptRequest(view, request);
-                      }
-                  });
-              }
-
-              private void dispatchNativeNetLogToWeb(final String method, final String url, final String mime) {
-                  if (getBridge() == null || getBridge().getWebView() == null) return;
-                  try {
-                      JSONObject obj = new JSONObject();
-                      obj.put("method", method);
-                      obj.put("url", url);
-                      obj.put("mime", mime);
-                      final String js = "window.dispatchEvent(new CustomEvent('nativeNetLog',{detail:" + obj.toString() + "}));";
-                      getBridge().getWebView().post(() -> {
-                          if (getBridge() != null && getBridge().getWebView() != null) {
-                              getBridge().getWebView().evaluateJavascript(js, null);
-                          }
-                      });
-                  } catch (Exception ignored) {}
               }
 
               @Override
