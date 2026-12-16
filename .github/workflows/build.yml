@@ -160,8 +160,8 @@ jobs:
               .header-right {
                 display: flex;
                 align-items: center;
-                gap: 7px;
-                font-size: 0.76rem;
+                gap: 6px;
+                font-size: 0.74rem;
                 font-weight: 600;
                 flex-shrink: 0;
               }
@@ -170,11 +170,11 @@ jobs:
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 5px;
+                gap: 4px;
                 background: rgba(255,255,255,0.06);
                 border: 1px solid #26262c;
                 color: #f1f1f1;
-                padding: 4px 7px;
+                padding: 4px 6px;
                 border-radius: 7px;
                 text-align: center;
                 white-space: nowrap;
@@ -182,30 +182,52 @@ jobs:
 
               #quality i {
                 color: var(--accent);
-                font-size: 0.74rem;
+                font-size: 0.72rem;
               }
 
               #listeners {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 5px;
+                gap: 4px;
                 background: rgba(0,255,128,0.07);
                 border: 1px solid rgba(0,255,128,0.22);
                 color: #e6f7ee;
-                padding: 4px 7px;
+                padding: 4px 6px;
                 border-radius: 7px;
                 white-space: nowrap;
               }
 
               #listeners i {
                 color: var(--green);
-                font-size: 0.72rem;
+                font-size: 0.7rem;
+              }
+
+              #debugBtn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                background: #1b1826;
+                border: 1px solid #3c3459;
+                color: #c7b8ff;
+                padding: 4px 7px;
+                border-radius: 7px;
+                font-size: 0.7rem;
+                font-weight: 700;
+                cursor: pointer;
+                white-space: nowrap;
+              }
+
+              #debugBtn.active {
+                background: #3d2c7a;
+                border-color: #967aff;
+                color: #fff;
               }
 
               #statusDot {
-                width: 12px;
-                height: 12px;
+                width: 11px;
+                height: 11px;
                 border-radius: 50%;
                 background: var(--red);
                 box-shadow: 0 0 10px var(--red);
@@ -218,8 +240,8 @@ jobs:
                 position: absolute;
                 top: -5px;
                 left: -5px;
-                width: 22px;
-                height: 22px;
+                width: 21px;
+                height: 21px;
                 border: 2px solid rgba(255, 255, 255, 0.15);
                 border-top-color: var(--accent);
                 border-radius: 50%;
@@ -587,6 +609,89 @@ jobs:
                 display: block;
               }
 
+              #umpDebugPanel {
+                display: none;
+                flex-direction: column;
+                gap: 8px;
+                background: #0c0d12;
+                border: 1px solid #352f54;
+                border-radius: 12px;
+                padding: 10px;
+                box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8);
+                flex-shrink: 0;
+              }
+
+              #umpDebugPanel.visible {
+                display: flex;
+              }
+
+              .debug-top-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                flex-wrap: wrap;
+              }
+
+              .debug-title {
+                font-size: 0.78rem;
+                font-weight: 700;
+                color: #cbbaff;
+              }
+
+              .debug-actions {
+                display: inline-flex;
+                gap: 6px;
+              }
+
+              .debug-mini-btn {
+                background: #1b1929;
+                border: 1px solid #353052;
+                color: #e7e2ff;
+                padding: 3px 8px;
+                border-radius: 6px;
+                font-size: 0.68rem;
+                font-weight: 600;
+                cursor: pointer;
+              }
+
+              .debug-meta-box {
+                background: #12131c;
+                border: 1px solid #232538;
+                border-radius: 8px;
+                padding: 7px 9px;
+                font-family: monospace;
+                font-size: 0.69rem;
+                line-height: 1.4;
+                color: #9be7ff;
+                user-select: text;
+                -webkit-user-select: text;
+              }
+
+              .debug-logs {
+                max-height: 170px;
+                overflow-y: auto;
+                background: #08090d;
+                border: 1px solid #1e2030;
+                border-radius: 8px;
+                padding: 7px 8px;
+                font-family: monospace;
+                font-size: 0.67rem;
+                line-height: 1.38;
+                color: #d6d9ea;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                user-select: text;
+                -webkit-user-select: text;
+              }
+
+              .debug-log-item {
+                border-bottom: 1px dashed #1a1c2b;
+                padding-bottom: 3px;
+                word-break: break-all;
+              }
+
               .empty-msg {
                 margin: auto;
                 text-align: center;
@@ -764,6 +869,7 @@ jobs:
               body.pip-active .search-bar,
               body.pip-active .sidebar,
               body.pip-active footer,
+              body.pip-active #umpDebugPanel,
               body.pip-active #listItemsWrap {
                 display: none !important;
               }
@@ -802,13 +908,14 @@ jobs:
               }
 
               @media (max-width: 600px) {
-                header { padding: 0 8px; }
-                .brand-logo { font-size: 0.9rem; gap: 3px; }
-                .brand-cap { font-size: 1.08rem; }
-                .brand-dev { font-size: 0.56rem; }
-                .header-right { gap: 5px; font-size: 0.7rem; }
-                #quality { padding: 4px 6px; gap: 4px; }
-                #listeners { padding: 4px 6px; gap: 4px; }
+                header { padding: 0 7px; }
+                .brand-logo { font-size: 0.86rem; gap: 3px; }
+                .brand-cap { font-size: 1.04rem; }
+                .brand-dev { font-size: 0.54rem; }
+                .header-right { gap: 4px; font-size: 0.66rem; }
+                #quality { padding: 3px 5px; gap: 3px; }
+                #listeners { padding: 3px 5px; gap: 3px; }
+                #debugBtn { padding: 3px 5px; font-size: 0.64rem; }
                 .sidebar { width: 70px; }
                 .host-mute-bar {
                   left: 70px;
@@ -852,6 +959,7 @@ jobs:
               <div class="header-right">
                 <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128k</span></div>
                 <div id="listeners"><i class="fa-solid fa-headphones"></i><span id="listenersCount">0</span></div>
+                <button id="debugBtn" type="button" title="Show UMP & Request Debug Logs"><i class="fa-solid fa-bug"></i><span>Debug</span></button>
                 <div id="statusDot"></div>
               </div>
             </header>
@@ -917,6 +1025,22 @@ jobs:
 
             <main id="playlist">
               <div id="ytHostMount"><div id="ytPlayerContainer"></div></div>
+              <div id="umpDebugPanel">
+                <div class="debug-top-row">
+                  <span class="debug-title">YT UMP &amp; Request Inspector</span>
+                  <div class="debug-actions">
+                    <button id="inspectUmpBtn" class="debug-mini-btn" type="button">Scan Perf/UMP</button>
+                    <button id="copyDebugBtn" class="debug-mini-btn" type="button">Copy</button>
+                    <button id="clearDebugBtn" class="debug-mini-btn" type="button">Clear</button>
+                  </div>
+                </div>
+                <div id="umpSummaryBox" class="debug-meta-box">
+                  MIME: application/vnd.yt-ump (YouTube SABR chunks) | Mode: offline | YT ID: none
+                </div>
+                <div id="debugLogsList" class="debug-logs">
+                  <div class="debug-log-item">Debug ready. Open YT or Online search to see requests.</div>
+                </div>
+              </div>
               <div id="listItemsWrap" style="display:flex;flex-direction:column;gap:10px;">
                 <div class="empty-msg">Loading local songs...</div>
               </div>
@@ -943,6 +1067,13 @@ jobs:
               const qualityText = document.getElementById("qualityText");
               const listenersCountEl = document.getElementById("listenersCount");
               const allSongCountEl = document.getElementById("allSongCount");
+              const debugBtn = document.getElementById("debugBtn");
+              const umpDebugPanel = document.getElementById("umpDebugPanel");
+              const umpSummaryBox = document.getElementById("umpSummaryBox");
+              const debugLogsList = document.getElementById("debugLogsList");
+              const inspectUmpBtn = document.getElementById("inspectUmpBtn");
+              const copyDebugBtn = document.getElementById("copyDebugBtn");
+              const clearDebugBtn = document.getElementById("clearDebugBtn");
               const qualitySel = document.getElementById("qualitySel");
               const onlineRadioWrap = document.getElementById("onlineRadioWrap");
               const onlineRadioBtn = document.getElementById("onlineRadioBtn");
@@ -991,6 +1122,136 @@ jobs:
               let ytPlayer = null;
               let ytCurrentVideoId = "";
               let ytIsPlaying = false;
+              const debugEntries = [];
+
+              function formatTimeNow() {
+                const d = new Date();
+                return d.toTimeString().split(" ")[0] + "." + String(d.getMilliseconds()).padStart(3, "0");
+              }
+
+              function updateUmpSummary() {
+                if (!umpSummaryBox) return;
+                const playerState = ytPlayer && typeof ytPlayer.getPlayerState === "function"
+                  ? ytPlayer.getPlayerState()
+                  : "n/a";
+                umpSummaryBox.textContent =
+                  `Format: application/vnd.yt-ump (YouTube SABR chunk stream)\n` +
+                  `Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | YT State: ${playerState} | Playing: ${ytIsPlaying}\n` +
+                  `Note: Cross-origin videoplayback chunks inside YT iframe are parsed by YouTube's player; API/XHR/Fetch & resource entries appear below.`;
+              }
+
+              function pushDebugLog(category, detail) {
+                const line = `[${formatTimeNow()}] [${category}] ${detail}`;
+                debugEntries.unshift(line);
+                if (debugEntries.length > 80) debugEntries.pop();
+
+                if (!debugLogsList) return;
+                debugLogsList.innerHTML = debugEntries
+                  .map((entry) => `<div class="debug-log-item">${escapeHtml(entry)}</div>`)
+                  .join("");
+                updateUmpSummary();
+              }
+
+              (function installRequestLogger() {
+                const origFetch = window.fetch ? window.fetch.bind(window) : null;
+                if (origFetch) {
+                  window.fetch = async function (input, init = {}) {
+                    const url = typeof input === "string" ? input : (input?.url || "");
+                    const method = init?.method || (typeof input === "object" && input?.method) || "GET";
+                    const start = performance.now();
+                    pushDebugLog("FETCH ->", `${method} ${url}`);
+                    try {
+                      const res = await origFetch(input, init);
+                      const ms = Math.round(performance.now() - start);
+                      const ct = res.headers?.get("content-type") || "unknown";
+                      const isUmp = ct.toLowerCase().includes("ump");
+                      pushDebugLog(
+                        isUmp ? "UMP HIT <-" : "FETCH <-",
+                        `${res.status} (${ms}ms) ct="${ct}" ${url}`
+                      );
+                      return res;
+                    } catch (err) {
+                      const ms = Math.round(performance.now() - start);
+                      pushDebugLog("FETCH ERR", `${ms}ms ${url} -> ${err?.message || err}`);
+                      throw err;
+                    }
+                  };
+                }
+
+                if (window.XMLHttpRequest) {
+                  const origOpen = XMLHttpRequest.prototype.open;
+                  const origSend = XMLHttpRequest.prototype.send;
+                  XMLHttpRequest.prototype.open = function (method, url) {
+                    this._dbgMethod = method;
+                    this._dbgUrl = String(url || "");
+                    this._dbgStart = performance.now();
+                    return origOpen.apply(this, arguments);
+                  };
+                  XMLHttpRequest.prototype.send = function () {
+                    pushDebugLog("XHR ->", `${this._dbgMethod || "GET"} ${this._dbgUrl || ""}`);
+                    this.addEventListener("loadend", () => {
+                      const ms = Math.round(performance.now() - (this._dbgStart || performance.now()));
+                      let ct = "";
+                      try { ct = this.getResponseHeader("content-type") || ""; } catch (e) {}
+                      pushDebugLog("XHR <-", `${this.status} (${ms}ms) ct="${ct}" ${this._dbgUrl || ""}`);
+                    });
+                    return origSend.apply(this, arguments);
+                  };
+                }
+              })();
+
+              function scanPerformanceEntriesForUmp() {
+                try {
+                  const entries = performance.getEntriesByType("resource") || [];
+                  const matched = entries.filter((e) => {
+                    const n = String(e.name || "").toLowerCase();
+                    return n.includes("videoplayback") || n.includes("ump") || n.includes("googlevideo") || n.includes("youtube") || n.includes("v3-api");
+                  });
+                  if (!matched.length) {
+                    pushDebugLog("PERF SCAN", `Total resources: ${entries.length}. No videoplayback/UMP resource visible yet.`);
+                    return;
+                  }
+                  const recent = matched.slice(-6);
+                  recent.forEach((e) => {
+                    const size = e.transferSize || e.encodedBodySize || 0;
+                    pushDebugLog("PERF RES", `${Math.round(e.duration)}ms | ${size}B | ${e.name}`);
+                  });
+                } catch (err) {
+                  pushDebugLog("PERF ERR", String(err?.message || err));
+                }
+              }
+
+              debugBtn?.addEventListener("click", () => {
+                const nextVisible = !umpDebugPanel.classList.contains("visible");
+                umpDebugPanel.classList.toggle("visible", nextVisible);
+                debugBtn.classList.toggle("active", nextVisible);
+                updateUmpSummary();
+                if (nextVisible) {
+                  scanPerformanceEntriesForUmp();
+                }
+              });
+
+              inspectUmpBtn?.addEventListener("click", () => {
+                updateUmpSummary();
+                scanPerformanceEntriesForUmp();
+              });
+
+              copyDebugBtn?.addEventListener("click", () => {
+                const text = `${umpSummaryBox?.textContent || ""}\n\n${debugEntries.join("\n")}`;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(text).then(() => {
+                    pushDebugLog("DEBUG", "Copied logs to clipboard.");
+                  }).catch(() => {});
+                }
+              });
+
+              clearDebugBtn?.addEventListener("click", () => {
+                debugEntries.length = 0;
+                if (debugLogsList) {
+                  debugLogsList.innerHTML = `<div class="debug-log-item">Logs cleared.</div>`;
+                }
+                updateUmpSummary();
+              });
 
               let audioCtx = null;
               let playerNode = null;
@@ -1030,6 +1291,7 @@ jobs:
                 if (!mountWrap && ytHostMount) {
                   ytHostMount.innerHTML = '<div id="ytPlayerContainer"></div>';
                 }
+                pushDebugLog("YT CLEAR", "YouTube player cleared & hidden.");
               }
 
               function notifyNativePipAvailability() {
@@ -1100,9 +1362,11 @@ jobs:
                 tag.id = "yt-iframe-api-script";
                 tag.src = "https://www.youtube.com/iframe_api";
                 document.head.appendChild(tag);
+                pushDebugLog("YT API", "Loading https://www.youtube.com/iframe_api");
               }
 
               window.onYouTubeIframeAPIReady = function () {
+                pushDebugLog("YT API", "onYouTubeIframeAPIReady fired.");
                 if (ytCurrentVideoId && searchMode === "yt") {
                   mountHostYtVideo(ytCurrentVideoId, ytIsPlaying, 0);
                 }
@@ -1125,6 +1389,7 @@ jobs:
                     },
                     events: {
                       onReady: (ev) => {
+                        pushDebugLog("YT PLAYER", `Ready (videoId=${videoId || "none"})`);
                         try {
                           ev.target.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
                           if (hostMuted) ev.target.mute();
@@ -1135,10 +1400,12 @@ jobs:
                       },
                       onStateChange: (ev) => {
                         const YTState = window.YT?.PlayerState || {};
+                        pushDebugLog("YT STATE", `code=${ev.data} | id=${ytCurrentVideoId}`);
                         if (ev.data === YTState.PLAYING) {
                           ytIsPlaying = true;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
                           notifyNativePipAvailability();
+                          setTimeout(scanPerformanceEntriesForUmp, 1200);
                         } else if (ev.data === YTState.PAUSED) {
                           ytIsPlaying = false;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
@@ -1164,6 +1431,7 @@ jobs:
                 ytHostMount.classList.add("visible");
                 notifyNativePipAvailability();
                 loadYouTubeIframeApi();
+                pushDebugLog("YT LOAD", `Mounting videoId=${videoId}, autoplay=${shouldPlay}`);
 
                 const p = ensureYtPlayer(videoId);
                 if (p && typeof p.loadVideoById === "function") {
@@ -1367,6 +1635,7 @@ jobs:
                 onlineRadioWrap.classList.toggle("active", isOnline);
                 ytRadioWrap.classList.toggle("active", isYt);
                 searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
+                updateUmpSummary();
 
                 if (isYt) {
                   songSearchInput.placeholder = "YT video likh kar Search dabayein...";
@@ -1756,6 +2025,7 @@ jobs:
                 autoScanLocalSongs();
               };
               window.addEventListener("DOMContentLoaded", () => {
+                updateUmpSummary();
                 autoScanLocalSongs();
                 connectWS();
               });
@@ -1782,10 +2052,12 @@ jobs:
                 if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
                 ws = new WebSocket(WS_URL);
                 setStatusLoading(true);
+                pushDebugLog("WS ->", `Connecting ${WS_URL}`);
 
                 ws.onopen = () => {
                   setStatusConnected(true);
                   startWsHeartbeat();
+                  pushDebugLog("WS OPEN", `Connected ${WS_URL}`);
                   ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
                   ws.send(JSON.stringify({ type: "sync-listeners" }));
                   ws.send(JSON.stringify({ type: "request-listeners" }));
@@ -1802,14 +2074,21 @@ jobs:
                 ws.onclose = () => {
                   stopWsHeartbeat();
                   setStatusConnected(false);
+                  pushDebugLog("WS CLOSE", "Disconnected, retrying in 2s");
                   setTimeout(connectWS, 2000);
                 };
 
-                ws.onerror = () => setStatusConnected(false);
+                ws.onerror = () => {
+                  setStatusConnected(false);
+                  pushDebugLog("WS ERR", "WebSocket error");
+                };
 
                 ws.onmessage = async (evt) => {
                   try {
                     const msg = JSON.parse(evt.data);
+                    if (msg?.type && msg.type !== "pong") {
+                      pushDebugLog("WS <-", `${msg.type} ${msg.id || msg.from || ""}`);
+                    }
                     await handleWSMessage(msg);
                   } catch (e) {}
                 };
@@ -1904,6 +2183,7 @@ jobs:
                     playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
                   }
                   notifyNativePipAvailability();
+                  updateUmpSummary();
                   return;
                 }
 
@@ -2004,6 +2284,7 @@ jobs:
                   seek.value = 0;
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
                   mountHostYtVideo(meta.videoId, true, 0);
+                  updateUmpSummary();
                   return;
                 }
 
@@ -2013,6 +2294,7 @@ jobs:
                 player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc)
                   ? window.Capacitor.convertFileSrc(meta.url)
                   : meta.url;
+                pushDebugLog("AUDIO PLAY", `${meta.title} (${isHttpUrl ? "online" : "local"})`);
                 try {
                   await player.play();
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
