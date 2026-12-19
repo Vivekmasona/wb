@@ -68,7 +68,7 @@ jobs:
             printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Bihar FM Host HTML (FullScreen + Fast Artists + Crisp Art + HD Audio)
+      - name: Write Bihar FM Host HTML (FullScreen + Red Studio UI + Side YT + MediaSession Auto-Resume)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
@@ -523,7 +523,6 @@ jobs:
                 color: #fff;
               }
 
-              /* Clean Professional Studio Sidebar + Red Thumbs */
               .sidebar {
                 position: fixed;
                 top: 56px;
@@ -606,12 +605,6 @@ jobs:
                 transition: transform 0.14s ease, box-shadow 0.14s ease;
               }
 
-              .sidebar input[type="range"]:hover::-webkit-slider-thumb,
-              .sidebar input[type="range"]:active::-webkit-slider-thumb {
-                transform: scale(1.16);
-                box-shadow: 0 0 12px rgba(255, 43, 43, 0.8), 0 0 0 3px rgba(255, 43, 43, 0.22);
-              }
-
               .sidebar input[type="range"]::-moz-range-track {
                 width: 5px;
                 border-radius: 999px;
@@ -654,7 +647,6 @@ jobs:
                 scroll-behavior: smooth;
               }
 
-              /* YT Player: Normal at top when at top of list, Side Floating when scrolled down */
               #ytHostMount {
                 width: 100%;
                 height: 185px;
@@ -1009,39 +1001,18 @@ jobs:
                 #listeners { padding: 3px 5px; gap: 3px; }
                 #debugBtn { padding: 3px 5px; font-size: 0.64rem; }
                 .sidebar { width: 70px; }
-                .host-mute-bar {
-                  left: 70px;
-                  padding: 4px 6px;
-                  gap: 4px;
-                }
-                .online-radio-wrap {
-                  padding: 3px 5px;
-                  gap: 3px;
-                }
-                .online-radio-label {
-                  font-size: 0.66rem;
-                }
-                #allSongCount {
-                  padding: 3px 6px;
-                  font-size: 0.65rem;
-                }
-                #syncListenersBtn,
-                #hostMuteBtn {
-                  padding: 4px 6px;
-                  font-size: 0.66rem;
-                }
+                .host-mute-bar { left: 70px; padding: 4px 6px; gap: 4px; }
+                .online-radio-wrap { padding: 3px 5px; gap: 3px; }
+                .online-radio-label { font-size: 0.66rem; }
+                #allSongCount { padding: 3px 6px; font-size: 0.65rem; }
+                #syncListenersBtn, #hostMuteBtn { padding: 4px 6px; font-size: 0.66rem; }
                 .search-bar { left: 70px; }
                 main { left: 70px; }
                 .cover { width: 58px; height: 58px; }
                 .live-btn { width: 66px; height: 66px; }
                 .sidebar button { width: 44px; height: 44px; border-radius: 13px; }
                 #playPause { border-radius: 50%; }
-                #ytHostMount.side-docked {
-                  right: 10px;
-                  bottom: 76px;
-                  width: 154px;
-                  height: 90px;
-                }
+                #ytHostMount.side-docked { right: 10px; bottom: 76px; width: 154px; height: 90px; }
               }
             </style>
           </head>
@@ -1223,7 +1194,100 @@ jobs:
               let ytPlayer = null;
               let ytCurrentVideoId = "";
               let ytIsPlaying = false;
+              let ytBackgroundRetryTimers = [];
               const debugEntries = [];
+
+              function clearYtBackgroundRetries() {
+                ytBackgroundRetryTimers.forEach((t) => clearTimeout(t));
+                ytBackgroundRetryTimers = [];
+              }
+
+              function syncMediaSessionForYt(title, artist, cover) {
+                if (!("mediaSession" in navigator)) return;
+                try {
+                  navigator.mediaSession.metadata = new MediaMetadata({
+                    title: title || "YouTube Audio",
+                    artist: artist || "Bihar FM Studio",
+                    album: "YT Background",
+                    artwork: cover
+                      ? [{ src: cover, sizes: "512x512", type: "image/jpeg" }]
+                      : []
+                  });
+                  navigator.mediaSession.playbackState = ytIsPlaying ? "playing" : "paused";
+
+                  const triggerYtPlay = () => {
+                    const vid = tracksMeta[currentIndex]?.videoId || ytCurrentVideoId;
+                    if (!vid) return;
+                    const p = ensureYtPlayer(vid);
+                    try {
+                      if (!hostMuted && p && typeof p.unMute === "function") p.unMute();
+                      if (p && typeof p.playVideo === "function") p.playVideo();
+                      ytIsPlaying = true;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                      navigator.mediaSession.playbackState = "playing";
+                      pushDebugLog("MEDIA SESSION", `play triggered for ${vid}`);
+                    } catch (e) {}
+                  };
+
+                  navigator.mediaSession.setActionHandler("play", triggerYtPlay);
+                  navigator.mediaSession.setActionHandler("pause", () => {
+                    try {
+                      if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+                      ytIsPlaying = false;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                      navigator.mediaSession.playbackState = "paused";
+                    } catch (e) {}
+                  });
+                  navigator.mediaSession.setActionHandler("previoustrack", () => prevBtn.click());
+                  navigator.mediaSession.setActionHandler("nexttrack", () => nextBtn.click());
+                } catch (e) {}
+              }
+
+              function scheduleYtScreenOffResume() {
+                if (!isHostYtActive() || !ytCurrentVideoId) return;
+                clearYtBackgroundRetries();
+                const delays = [200, 700, 1600, 3200];
+                delays.forEach((ms) => {
+                  const id = setTimeout(() => {
+                    if (!isHostYtActive() || !ytCurrentVideoId) return;
+                    const p = ensureYtPlayer(ytCurrentVideoId);
+                    try {
+                      const state = p && typeof p.getPlayerState === "function" ? p.getPlayerState() : -1;
+                      const YTState = window.YT?.PlayerState || {};
+                      if (state !== YTState.PLAYING && p && typeof p.playVideo === "function") {
+                        if (!hostMuted && typeof p.unMute === "function") p.unMute();
+                        p.playVideo();
+                        if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+                        pushDebugLog("YT BG RESUME", `Triggered playVideo at +${ms}ms (state=${state})`);
+                      }
+                    } catch (e) {}
+                  }, ms);
+                  ytBackgroundRetryTimers.push(id);
+                });
+              }
+
+              window.addEventListener("nativeMediaAction", (e) => {
+                const action = e?.detail?.action;
+                if (action === "play") {
+                  if (isHostYtActive()) {
+                    const p = ensureYtPlayer(tracksMeta[currentIndex]?.videoId || ytCurrentVideoId);
+                    try {
+                      if (!hostMuted && p && typeof p.unMute === "function") p.unMute();
+                      p?.playVideo?.();
+                      ytIsPlaying = true;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    } catch (err) {}
+                  } else if (player.paused && player.src) {
+                    player.play().catch(() => {});
+                  }
+                } else if (action === "pause") {
+                  if (isHostYtActive()) {
+                    try { ytPlayer?.pauseVideo?.(); ytIsPlaying = false; playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; } catch (err) {}
+                  } else if (!player.paused) {
+                    player.pause();
+                  }
+                }
+              });
 
               function syncYtSideDockOnScroll() {
                 if (!ytHostMount) return;
@@ -1245,8 +1309,7 @@ jobs:
                   : "n/a";
                 umpSummaryBox.textContent =
                   `Format: application/vnd.yt-ump (YouTube SABR chunk stream)\n` +
-                  `Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | YT State: ${playerState} | Playing: ${ytIsPlaying}\n` +
-                  `Note: Cross-origin videoplayback chunks inside YT iframe are parsed by YouTube's player; API/XHR/Fetch & resource entries appear below.`;
+                  `Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | YT State: ${playerState} | Playing: ${ytIsPlaying}`;
               }
 
               function pushDebugLog(category, detail) {
@@ -1274,37 +1337,13 @@ jobs:
                       const ms = Math.round(performance.now() - start);
                       const ct = res.headers?.get("content-type") || "unknown";
                       const isUmp = ct.toLowerCase().includes("ump");
-                      pushDebugLog(
-                        isUmp ? "UMP HIT <-" : "FETCH <-",
-                        `${res.status} (${ms}ms) ct="${ct}" ${url}`
-                      );
+                      pushDebugLog(isUmp ? "UMP HIT <-" : "FETCH <-", `${res.status} (${ms}ms) ct="${ct}" ${url}`);
                       return res;
                     } catch (err) {
                       const ms = Math.round(performance.now() - start);
                       pushDebugLog("FETCH ERR", `${ms}ms ${url} -> ${err?.message || err}`);
                       throw err;
                     }
-                  };
-                }
-
-                if (window.XMLHttpRequest) {
-                  const origOpen = XMLHttpRequest.prototype.open;
-                  const origSend = XMLHttpRequest.prototype.send;
-                  XMLHttpRequest.prototype.open = function (method, url) {
-                    this._dbgMethod = method;
-                    this._dbgUrl = String(url || "");
-                    this._dbgStart = performance.now();
-                    return origOpen.apply(this, arguments);
-                  };
-                  XMLHttpRequest.prototype.send = function () {
-                    pushDebugLog("XHR ->", `${this._dbgMethod || "GET"} ${this._dbgUrl || ""}`);
-                    this.addEventListener("loadend", () => {
-                      const ms = Math.round(performance.now() - (this._dbgStart || performance.now()));
-                      let ct = "";
-                      try { ct = this.getResponseHeader("content-type") || ""; } catch (e) {}
-                      pushDebugLog("XHR <-", `${this.status} (${ms}ms) ct="${ct}" ${this._dbgUrl || ""}`);
-                    });
-                    return origSend.apply(this, arguments);
                   };
                 }
               })();
@@ -1320,8 +1359,7 @@ jobs:
                     pushDebugLog("PERF SCAN", `Total resources: ${entries.length}. No videoplayback/UMP resource visible yet.`);
                     return;
                   }
-                  const recent = matched.slice(-6);
-                  recent.forEach((e) => {
+                  matched.slice(-6).forEach((e) => {
                     const size = e.transferSize || e.encodedBodySize || 0;
                     pushDebugLog("PERF RES", `${Math.round(e.duration)}ms | ${size}B | ${e.name}`);
                   });
@@ -1335,9 +1373,7 @@ jobs:
                 umpDebugPanel.classList.toggle("visible", nextVisible);
                 debugBtn.classList.toggle("active", nextVisible);
                 updateUmpSummary();
-                if (nextVisible) {
-                  scanPerformanceEntriesForUmp();
-                }
+                if (nextVisible) scanPerformanceEntriesForUmp();
               });
 
               inspectUmpBtn?.addEventListener("click", () => {
@@ -1347,18 +1383,12 @@ jobs:
 
               copyDebugBtn?.addEventListener("click", () => {
                 const text = `${umpSummaryBox?.textContent || ""}\n\n${debugEntries.join("\n")}`;
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                  navigator.clipboard.writeText(text).then(() => {
-                    pushDebugLog("DEBUG", "Copied logs to clipboard.");
-                  }).catch(() => {});
-                }
+                navigator.clipboard?.writeText?.(text).then(() => pushDebugLog("DEBUG", "Copied logs.")).catch(() => {});
               });
 
               clearDebugBtn?.addEventListener("click", () => {
                 debugEntries.length = 0;
-                if (debugLogsList) {
-                  debugLogsList.innerHTML = `<div class="debug-log-item">Logs cleared.</div>`;
-                }
+                if (debugLogsList) debugLogsList.innerHTML = `<div class="debug-log-item">Logs cleared.</div>`;
                 updateUmpSummary();
               });
 
@@ -1370,9 +1400,7 @@ jobs:
               let streamDest = null;
 
               function updateAllSongCountBadge() {
-                if (allSongCountEl) {
-                  allSongCountEl.textContent = `All: ${localTracksMeta.length}`;
-                }
+                if (allSongCountEl) allSongCountEl.textContent = `All: ${localTracksMeta.length}`;
               }
 
               function isHostYtActive() {
@@ -1380,6 +1408,7 @@ jobs:
               }
 
               function clearYouTubePlayer() {
+                clearYtBackgroundRetries();
                 ytCurrentVideoId = "";
                 ytIsPlaying = false;
                 ytTracksMeta = [];
@@ -1387,56 +1416,37 @@ jobs:
                 document.body.classList.remove("pip-active");
                 notifyNativePipAvailability();
                 if (ytPlayer) {
-                  try {
-                    if (typeof ytPlayer.stopVideo === "function") ytPlayer.stopVideo();
-                    else if (typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
-                  } catch (e) {}
-                  try {
-                    if (typeof ytPlayer.destroy === "function") ytPlayer.destroy();
-                  } catch (e) {}
+                  try { ytPlayer.stopVideo?.(); } catch (e) {}
+                  try { ytPlayer.destroy?.(); } catch (e) {}
                   ytPlayer = null;
                 }
-                const mountWrap = document.getElementById("ytPlayerContainer");
-                if (!mountWrap && ytHostMount) {
+                if (ytHostMount && !document.getElementById("ytPlayerContainer")) {
                   ytHostMount.innerHTML = '<div id="ytPlayerContainer"></div>';
                 }
-                pushDebugLog("YT CLEAR", "YouTube player cleared & hidden.");
               }
 
               function notifyNativePipAvailability() {
                 const canPip = !!(isHostYtActive() && ytCurrentVideoId && ytIsPlaying);
-                if (PipControl && typeof PipControl.setYtPipEligible === "function") {
-                  PipControl.setYtPipEligible({ eligible: canPip }).catch(() => {});
-                }
+                PipControl?.setYtPipEligible?.({ eligible: canPip }).catch(() => {});
               }
 
               window.addEventListener("pipModeChanged", (e) => {
                 const inPip = !!(e?.detail && e.detail.inPip);
                 document.body.classList.toggle("pip-active", inPip);
-                if (inPip && ytPlayer && typeof ytPlayer.playVideo === "function") {
+                if (inPip && ytPlayer?.playVideo) {
                   try { ytPlayer.playVideo(); } catch (err) {}
                 }
               });
 
               function decodeHtml(str = "") {
                 return String(str)
-                  .replace(/&quot;/g, '"')
-                  .replace(/&#039;/g, "'")
-                  .replace(/&amp;/g, "&")
-                  .replace(/&lt;/g, "<")
-                  .replace(/&gt;/g, ">");
+                  .replace(/&quot;/g, '"').replace(/&#039;/g, "'")
+                  .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
               }
 
               function normalizeSongKey(title = "", artist = "") {
-                const cleanTitle = String(title || "")
-                  .toLowerCase()
-                  .replace(/\(.*?\)|\[.*?\]/g, "")
-                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
-                  .trim();
-                const cleanArtist = String(artist || "")
-                  .toLowerCase()
-                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
-                  .trim();
+                const cleanTitle = String(title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+                const cleanArtist = String(artist || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
                 return `${cleanTitle}__${cleanArtist}`;
               }
 
@@ -1444,19 +1454,11 @@ jobs:
                 const seenExact = new Set();
                 const seenTitle = new Set();
                 const out = [];
-
                 for (const item of list) {
                   if (!item || !item.title || !item.url) continue;
                   const exactKey = normalizeSongKey(item.title, item.artist);
-                  const titleOnlyKey = String(item.title || "")
-                    .toLowerCase()
-                    .replace(/\(.*?\)|\[.*?\]/g, "")
-                    .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
-                    .trim();
-
-                  if (seenExact.has(exactKey) || (titleOnlyKey && seenTitle.has(titleOnlyKey))) {
-                    continue;
-                  }
+                  const titleOnlyKey = String(item.title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+                  if (seenExact.has(exactKey) || (titleOnlyKey && seenTitle.has(titleOnlyKey))) continue;
                   seenExact.add(exactKey);
                   if (titleOnlyKey) seenTitle.add(titleOnlyKey);
                   out.push(item);
@@ -1471,11 +1473,9 @@ jobs:
                 tag.id = "yt-iframe-api-script";
                 tag.src = "https://www.youtube.com/iframe_api";
                 document.head.appendChild(tag);
-                pushDebugLog("YT API", "Loading https://www.youtube.com/iframe_api");
               }
 
               window.onYouTubeIframeAPIReady = function () {
-                pushDebugLog("YT API", "onYouTubeIframeAPIReady fired.");
                 if (ytCurrentVideoId && searchMode === "yt") {
                   mountHostYtVideo(ytCurrentVideoId, ytIsPlaying, 0);
                 }
@@ -1489,36 +1489,33 @@ jobs:
                     width: "100%",
                     height: "100%",
                     videoId: videoId || "",
-                    playerVars: {
-                      autoplay: 1,
-                      controls: 1,
-                      rel: 0,
-                      modestbranding: 1,
-                      playsinline: 1
-                    },
+                    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1 },
                     events: {
                       onReady: (ev) => {
-                        pushDebugLog("YT PLAYER", `Ready (videoId=${videoId || "none"})`);
                         try {
                           ev.target.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
-                          if (hostMuted) ev.target.mute();
-                          else ev.target.unMute();
+                          if (hostMuted) ev.target.mute(); else ev.target.unMute();
                           ev.target.setPlaybackRate(Number(speed.value) || 1);
                           if (videoId && ytIsPlaying) ev.target.playVideo();
                         } catch (e) {}
                       },
                       onStateChange: (ev) => {
                         const YTState = window.YT?.PlayerState || {};
-                        pushDebugLog("YT STATE", `code=${ev.data} | id=${ytCurrentVideoId}`);
+                        const meta = tracksMeta[currentIndex];
                         if (ev.data === YTState.PLAYING) {
                           ytIsPlaying = true;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                          syncMediaSessionForYt(meta?.title, meta?.artist, meta?.cover);
                           notifyNativePipAvailability();
                           setTimeout(scanPerformanceEntriesForUmp, 1200);
                         } else if (ev.data === YTState.PAUSED) {
                           ytIsPlaying = false;
                           playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          syncMediaSessionForYt(meta?.title, meta?.artist, meta?.cover);
                           notifyNativePipAvailability();
+                          if (document.hidden || document.visibilityState === "hidden") {
+                            scheduleYtScreenOffResume();
+                          }
                         } else if (ev.data === YTState.ENDED) {
                           ytIsPlaying = false;
                           notifyNativePipAvailability();
@@ -1541,16 +1538,13 @@ jobs:
                 syncYtSideDockOnScroll();
                 notifyNativePipAvailability();
                 loadYouTubeIframeApi();
-                pushDebugLog("YT LOAD", `Mounting videoId=${videoId}, autoplay=${shouldPlay}`);
-
                 const p = ensureYtPlayer(videoId);
-                if (p && typeof p.loadVideoById === "function") {
+                if (p?.loadVideoById) {
                   try {
                     if (shouldPlay) p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
                     else p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
                     p.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
-                    if (hostMuted) p.mute();
-                    else p.unMute();
+                    if (hostMuted) p.mute(); else p.unMute();
                     p.setPlaybackRate(Number(speed.value) || 1);
                   } catch (e) {}
                 }
@@ -1559,26 +1553,21 @@ jobs:
               setInterval(() => {
                 if (!isHostYtActive() || !ytPlayer) return;
                 try {
-                  if (typeof ytPlayer.getCurrentTime === "function" && typeof ytPlayer.getDuration === "function") {
-                    const cur = Number(ytPlayer.getCurrentTime()) || 0;
-                    const dur = Number(ytPlayer.getDuration()) || 0;
-                    if (dur > 0) {
-                      seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
-                    }
-                  }
+                  const cur = Number(ytPlayer.getCurrentTime?.()) || 0;
+                  const dur = Number(ytPlayer.getDuration?.()) || 0;
+                  if (dur > 0) seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
                 } catch (e) {}
               }, 800);
 
               function getBestImage(images) {
-                if (!Array.isArray(images) || images.length === 0) return "";
+                if (!Array.isArray(images) || !images.length) return "";
                 const preferred = images.find((im) => im?.quality === "500x500") || images[images.length - 1];
                 return typeof preferred === "string" ? preferred : preferred?.link || preferred?.url || "";
               }
 
               function getBestAudioUrl(downloadUrls) {
-                if (!Array.isArray(downloadUrls) || downloadUrls.length === 0) return "";
-                const preferred = ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"];
-                for (const q of preferred) {
+                if (!Array.isArray(downloadUrls) || !downloadUrls.length) return "";
+                for (const q of ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"]) {
                   const match = downloadUrls.find((item) => item?.quality === q && (item?.link || item?.url));
                   if (match) return match.link || match.url;
                 }
@@ -1587,386 +1576,174 @@ jobs:
               }
 
               function extractSingersText(song) {
-                const parts = [];
-                if (song?.primaryArtists) parts.push(song.primaryArtists);
-                if (song?.featuredArtists) parts.push(song.featuredArtists);
-                if (song?.singers) parts.push(song.singers);
-                if (song?.artist) parts.push(song.artist);
-                return decodeHtml(parts.filter(Boolean).join(", "));
+                return decodeHtml([song?.primaryArtists, song?.featuredArtists, song?.singers, song?.artist].filter(Boolean).join(", "));
               }
 
               function mapOnlineResults(rawSongs = []) {
-                const list = Array.isArray(rawSongs) ? rawSongs : [];
                 const out = [];
-
-                for (let i = 0; i < list.length; i++) {
-                  if (out.length >= MAX_ONLINE_SONGS) break;
-                  const item = list[i];
+                for (let i = 0; i < rawSongs.length && out.length < MAX_ONLINE_SONGS; i++) {
+                  const item = rawSongs[i];
                   const title = decodeHtml(item?.name || item?.title || "").trim();
                   const artist = extractSingersText(item) || "Bihar FM Artist";
                   const album = decodeHtml(item?.album?.name || item?.album || "").trim();
                   const url = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || "";
                   const cover = getBestImage(item?.image) || item?.cover || "";
-
-                  if (!title || !url) continue;
-
-                  out.push({
-                    id: String(item?.id || i),
-                    title,
-                    artist,
-                    album,
-                    cover,
-                    url
-                  });
+                  if (title && url) out.push({ id: String(item?.id || i), title, artist, album, cover, url });
                 }
-
                 return dedupeTracks(out).slice(0, MAX_ONLINE_SONGS);
               }
 
               async function fetchOnlineQueryOnce(fullQuery) {
-                const clean = String(fullQuery || "").trim();
-                if (!clean) return [];
-
-                const url = `${SVN_API_BASE}/search/songs?query=${encodeURIComponent(clean)}&limit=${MAX_ONLINE_SONGS}`;
-                const res = await fetch(url);
-                if (!res.ok) {
-                  throw new Error(`HTTP ${res.status}`);
-                }
+                const res = await fetch(`${SVN_API_BASE}/search/songs?query=${encodeURIComponent(fullQuery.trim())}&limit=${MAX_ONLINE_SONGS}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
-                const rawSongs = data?.data?.results || data?.results || [];
-                return mapOnlineResults(rawSongs);
+                return mapOnlineResults(data?.data?.results || data?.results || []);
               }
 
               function isUnwantedYtVideo(title = "", channel = "", rawQuery = "") {
-                const t = String(title || "").toLowerCase();
-                const c = String(channel || "").toLowerCase();
-                const q = String(rawQuery || "").toLowerCase();
-                const combined = `${t} ${c}`;
-
-                const blockedTerms = [
-                  "#shorts", "shorts", "whatsapp status", "status video", "status",
-                  "ringtone", "reel", "reels", "reaction", "review", "trailer",
-                  "teaser", "making", "behind the scenes", "scene", "clip",
-                  "comedy", "funny", "prank", "dance cover", "cover song",
-                  "dj remix", "remix", "8d", "slowed", "reverb", "mashup",
-                  "karaoke", "instrumental", "bgm", "unplugged"
-                ];
-
-                for (const term of blockedTerms) {
-                  if (combined.includes(term) && !q.includes(term)) {
-                    return true;
-                  }
-                }
-                return false;
+                const combined = `${title} ${channel}`.toLowerCase();
+                const q = rawQuery.toLowerCase();
+                return ["#shorts", "shorts", "whatsapp status", "status video", "status", "ringtone", "reel", "reels", "reaction", "review", "trailer", "teaser", "dj remix", "remix", "8d", "slowed", "reverb", "mashup", "karaoke", "instrumental"].some((t) => combined.includes(t) && !q.includes(t));
               }
 
               function scoreYtOriginalAndNew(item, rawQuery = "", isRecommended = false) {
-                const t = String(item.title || "").toLowerCase();
-                const c = String(item.artist || "").toLowerCase();
-                const q = String(rawQuery || "").toLowerCase().trim();
+                const t = item.title.toLowerCase();
+                const c = item.artist.toLowerCase();
+                const q = rawQuery.toLowerCase().trim();
                 let score = isRecommended ? 8 : 20;
-
                 if (t.includes("official") || t.includes("original")) score += 30;
                 if (t.includes("video song") || t.includes("full song") || t.includes("song")) score += 16;
-                if (t.includes("audio") || t.includes("lyrics") || t.includes("jukebox")) score += 10;
-                if (c.includes("official") || c.includes("music") || c.includes("records") || c.includes("series")) score += 14;
+                if (c.includes("official") || c.includes("music") || c.includes("records")) score += 14;
                 if (t.includes(CURRENT_YEAR) || c.includes(CURRENT_YEAR)) score += 28;
                 else if (t.includes(PREV_YEAR) || c.includes(PREV_YEAR)) score += 14;
-                if (t.includes("new song") || t.includes("latest")) score += 18;
                 if (q && t.includes(q)) score += 22;
-
                 return score;
               }
 
               function normalizeYtTitleForDedupe(title = "") {
-                return String(title || "")
-                  .toLowerCase()
-                  .replace(/\(.*?\)|\[.*?\]|\|.*$/g, "")
-                  .replace(/\b(official|video|song|full|hd|4k|lyrics|audio|new|latest|2026|2025)\b/gi, " ")
-                  .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
-                  .trim();
+                return title.toLowerCase().replace(/\(.*?\)|\[.*?\]|\|.*$/g, "").replace(/\b(official|video|song|full|hd|4k|lyrics|audio|new|latest|2026|2025)\b/gi, " ").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
               }
 
               function mapYtSearchResults(rawItems = [], rawQuery = "", isRecommended = false) {
-                const list = Array.isArray(rawItems) ? rawItems : [];
                 const out = [];
-
-                for (let i = 0; i < list.length; i++) {
-                  const item = list[i];
+                for (const item of rawItems) {
                   const videoId = String(item?.id?.videoId || item?.videoId || "").trim();
                   const snippet = item?.snippet || {};
                   const title = decodeHtml(snippet?.title || item?.title || "").trim();
                   const channel = decodeHtml(snippet?.channelTitle || item?.channelTitle || "YouTube").trim();
                   const thumbs = snippet?.thumbnails || {};
-                  const cover =
-                    thumbs?.high?.url ||
-                    thumbs?.medium?.url ||
-                    thumbs?.default?.url ||
-                    (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
-
-                  if (!videoId || !title) continue;
-                  if (isUnwantedYtVideo(title, channel, rawQuery)) continue;
-
-                  const mapped = {
-                    id: videoId,
-                    videoId,
-                    isYouTube: true,
-                    title,
+                  const cover = thumbs?.high?.url || thumbs?.medium?.url || thumbs?.default?.url || (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
+                  if (!videoId || !title || isUnwantedYtVideo(title, channel, rawQuery)) continue;
+                  out.push({
+                    id: videoId, videoId, isYouTube: true, title,
                     artist: isRecommended ? `${channel} • Recommended` : channel,
                     album: isRecommended ? "Recommended" : "YouTube Original",
-                    cover,
-                    url: `https://www.youtube.com/watch?v=${videoId}`,
+                    cover, url: `https://www.youtube.com/watch?v=${videoId}`,
                     _score: scoreYtOriginalAndNew({ title, artist: channel }, rawQuery, isRecommended)
-                  };
-                  out.push(mapped);
+                  });
                 }
-
                 return out;
               }
 
               async function fetchYtSingleQuery(qText, isRecommended = false) {
-                const clean = String(qText || "").trim();
-                if (!clean) return [];
-                const url = `${YT_SEARCH_API_BASE}?q=${encodeURIComponent(clean)}`;
-                const res = await fetch(url);
-                if (!res.ok) {
-                  throw new Error(`HTTP ${res.status}`);
-                }
+                const res = await fetch(`${YT_SEARCH_API_BASE}?q=${encodeURIComponent(qText.trim())}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
-                const rawItems = data?.items || data?.results || [];
-                return mapYtSearchResults(rawItems, clean, isRecommended);
+                return mapYtSearchResults(data?.items || data?.results || [], qText, isRecommended);
               }
 
               async function fetchSmartYtResults(fullQuery) {
-                const clean = String(fullQuery || "").trim();
-                if (!clean) return [];
-
-                const primaryQueries = [
-                  clean,
-                  `${clean} official song ${CURRENT_YEAR}`,
-                  `${clean} original video song`,
-                  `${clean} new song ${CURRENT_YEAR}`
-                ];
-
-                const recommendedQueries = [
-                  `${clean} hits ${CURRENT_YEAR}`,
-                  `new ${clean} songs ${CURRENT_YEAR}`,
-                  `${clean} best songs`
-                ];
-
-                const primaryPromises = primaryQueries.map((q) =>
-                  fetchYtSingleQuery(q, false).catch(() => [])
-                );
-                const recPromises = recommendedQueries.map((q) =>
-                  fetchYtSingleQuery(q, true).catch(() => [])
-                );
-
-                const [primarySets, recSets] = await Promise.all([
-                  Promise.all(primaryPromises),
-                  Promise.all(recPromises)
-                ]);
-
-                const combined = [
-                  ...primarySets.flat(),
-                  ...recSets.flat()
-                ];
-
-                combined.sort((a, b) => (b._score || 0) - (a._score || 0));
-
+                const clean = fullQuery.trim();
+                const primary = await Promise.all([clean, `${clean} official song ${CURRENT_YEAR}`, `${clean} original video song`, `${clean} new song ${CURRENT_YEAR}`].map((q) => fetchYtSingleQuery(q, false).catch(() => [])));
+                const rec = await Promise.all([`${clean} hits ${CURRENT_YEAR}`, `new ${clean} songs ${CURRENT_YEAR}`, `${clean} best songs`].map((q) => fetchYtSingleQuery(q, true).catch(() => [])));
+                const combined = [...primary.flat(), ...rec.flat()].sort((a, b) => (b._score || 0) - (a._score || 0));
                 const seenIds = new Set();
-                const seenNormTitles = new Set();
+                const seenTitles = new Set();
                 const finalList = [];
-
                 for (const item of combined) {
                   if (finalList.length >= MAX_ONLINE_SONGS) break;
                   if (!item.videoId || seenIds.has(item.videoId)) continue;
-
                   const normT = normalizeYtTitleForDedupe(item.title);
-                  if (normT && seenNormTitles.has(normT)) continue;
-
+                  if (normT && seenTitles.has(normT)) continue;
                   seenIds.add(item.videoId);
-                  if (normT) seenNormTitles.add(normT);
+                  if (normT) seenTitles.add(normT);
                   finalList.push(item);
                 }
-
                 return finalList;
               }
 
               async function runSearchNow() {
                 const q = (songSearchInput?.value || "").trim();
                 if (searchMode === "yt") {
-                  if (!q) {
-                    ytTracksMeta = [];
-                    tracksMeta = [];
-                    listItemsWrap.innerHTML = `<div class="empty-msg">YouTube smart search ke liye song/artist naam likh kar Search dabayein.</div>`;
-                    return;
-                  }
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Smart searching originals, ${CURRENT_YEAR} new songs &amp; recommendations for "${escapeHtml(q)}"...</div>`;
+                  if (!q) { ytTracksMeta = []; tracksMeta = []; listItemsWrap.innerHTML = `<div class="empty-msg">YouTube smart search ke liye song/artist naam likh kar Search dabayein.</div>`; return; }
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Smart searching for "${escapeHtml(q)}"...</div>`;
                   try {
-                    const results = await fetchSmartYtResults(q);
-                    ytTracksMeta = results.slice(0, MAX_ONLINE_SONGS);
+                    ytTracksMeta = (await fetchSmartYtResults(q)).slice(0, MAX_ONLINE_SONGS);
                     tracksMeta = ytTracksMeta;
-                    pushDebugLog("YT SMART", `Found ${tracksMeta.length} clean original/new/rec results for "${q}"`);
-                    if (!tracksMeta.length) {
-                      listItemsWrap.innerHTML = `<div class="empty-msg">Koi clean original YouTube song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
-                      return;
-                    }
+                    if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">Koi clean original YouTube song nahi mila.</div>`; return; }
                     renderPlaylist();
-                  } catch (err) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">YouTube search error. Dobara search button dabayein.</div>`;
-                  }
+                  } catch (e) { listItemsWrap.innerHTML = `<div class="empty-msg">YouTube search error.</div>`; }
                   return;
                 }
-
-                if (!q) {
-                  onlineTracksMeta = [];
-                  tracksMeta = [];
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`;
-                  return;
-                }
-
+                if (!q) { onlineTracksMeta = []; tracksMeta = []; listItemsWrap.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`; return; }
                 listItemsWrap.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
                 try {
-                  const results = await fetchOnlineQueryOnce(q);
-                  onlineTracksMeta = results.slice(0, MAX_ONLINE_SONGS);
+                  onlineTracksMeta = (await fetchOnlineQueryOnce(q)).slice(0, MAX_ONLINE_SONGS);
                   tracksMeta = onlineTracksMeta;
-                  if (!tracksMeta.length) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">Koi online song nahi mila "${escapeHtml(q)}" ke liye.</div>`;
-                    return;
-                  }
+                  if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">Koi online song nahi mila.</div>`; return; }
                   renderPlaylist();
-                } catch (err) {
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Online search error. Dobara search button dabayein.</div>`;
-                }
+                } catch (e) { listItemsWrap.innerHTML = `<div class="empty-msg">Online search error.</div>`; }
               }
 
               function applySearchMode(nextMode) {
                 searchMode = nextMode;
                 const isOnline = searchMode === "online";
                 const isYt = searchMode === "yt";
-
                 onlineRadioBtn.checked = isOnline;
                 ytRadioBtn.checked = isYt;
                 onlineRadioWrap.classList.toggle("active", isOnline);
                 ytRadioWrap.classList.toggle("active", isYt);
                 searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
                 updateUmpSummary();
-
                 if (isYt) {
                   songSearchInput.placeholder = "Original/New/Rec YT song likh kar Search dabayein...";
                   tracksMeta = ytTracksMeta.slice(0, MAX_ONLINE_SONGS);
                   notifyNativePipAvailability();
-                  if (!tracksMeta.length) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">Host YT Smart Mode ON. Naam likh kar Search dabayein.</div>`;
-                  } else {
-                    renderPlaylist();
-                  }
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">Host YT Smart Mode ON.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
                 } else if (isOnline) {
                   clearYouTubePlayer();
                   songSearchInput.placeholder = "Full name likh kar Search dabayein...";
                   tracksMeta = onlineTracksMeta.slice(0, MAX_ONLINE_SONGS);
-                  if (!tracksMeta.length) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
-                  } else {
-                    renderPlaylist();
-                  }
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">Online mode ON.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
                 } else {
                   clearYouTubePlayer();
                   songSearchInput.placeholder = "Offline song, artist, album...";
                   tracksMeta = dedupeTracks(localTracksMeta);
-                  if (!tracksMeta.length) {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">No local songs found (recordings excluded). Tap rescan.</div>`;
-                  } else {
-                    renderPlaylist();
-                  }
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">No local songs found. Tap rescan.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
                 }
               }
 
-              onlineRadioWrap?.addEventListener("click", (e) => {
-                e.preventDefault();
-                applySearchMode(searchMode === "online" ? "offline" : "online");
-              });
+              onlineRadioWrap?.addEventListener("click", (e) => { e.preventDefault(); applySearchMode(searchMode === "online" ? "offline" : "online"); });
+              ytRadioWrap?.addEventListener("click", (e) => { e.preventDefault(); applySearchMode(searchMode === "yt" ? "offline" : "yt"); });
+              searchSubmitBtn?.addEventListener("click", () => { if (searchMode === "offline") applySearchMode("online"); runSearchNow(); });
+              songSearchInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (searchMode === "offline") applySearchMode("online"); runSearchNow(); } });
+              songSearchInput?.addEventListener("input", () => { clearSearchBtn?.classList.toggle("visible", (songSearchInput.value || "").trim().length > 0); if (searchMode === "offline") renderPlaylist(); });
+              clearSearchBtn?.addEventListener("click", () => { songSearchInput.value = ""; clearSearchBtn.classList.remove("visible"); applySearchMode(searchMode); });
 
-              ytRadioWrap?.addEventListener("click", (e) => {
-                e.preventDefault();
-                applySearchMode(searchMode === "yt" ? "offline" : "yt");
-              });
-
-              searchSubmitBtn?.addEventListener("click", () => {
-                if (searchMode === "offline") {
-                  applySearchMode("online");
-                }
-                runSearchNow();
-              });
-
-              songSearchInput?.addEventListener("keydown", (e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (searchMode === "offline") {
-                    applySearchMode("online");
-                  }
-                  runSearchNow();
-                }
-              });
-
-              songSearchInput?.addEventListener("input", () => {
-                const val = songSearchInput.value || "";
-                clearSearchBtn?.classList.toggle("visible", val.trim().length > 0);
-                if (searchMode === "offline") {
-                  renderPlaylist();
-                }
-              });
-
-              clearSearchBtn?.addEventListener("click", () => {
-                songSearchInput.value = "";
-                clearSearchBtn.classList.remove("visible");
-                if (searchMode === "yt") {
-                  ytTracksMeta = [];
-                  tracksMeta = [];
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Host YT Smart Mode ON. Naam likh kar Search dabayein.</div>`;
-                } else if (searchMode === "online") {
-                  onlineTracksMeta = [];
-                  tracksMeta = [];
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Online mode ON. Full name likh kar Search dabayein.</div>`;
-                } else {
-                  renderPlaylist();
-                }
-              });
-
-              function startWsHeartbeat() {
-                clearInterval(wsPingTimer);
-                wsPingTimer = setInterval(() => {
-                  if (ws && ws.readyState === WebSocket.OPEN) {
-                    try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) {}
-                  }
-                }, 25000);
-              }
-
-              function stopWsHeartbeat() {
-                clearInterval(wsPingTimer);
-                wsPingTimer = null;
-              }
+              function startWsHeartbeat() { clearInterval(wsPingTimer); wsPingTimer = setInterval(() => { if (ws?.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) {} } }, 25000); }
+              function stopWsHeartbeat() { clearInterval(wsPingTimer); wsPingTimer = null; }
 
               function applyStreamVolume(val) {
-                const clamped = Math.max(0, Math.min(1, Number(val) || 0));
-                streamVolume = clamped;
-                volume.value = clamped.toFixed(2);
-                if (musicGain) {
-                  musicGain.gain.value = micEnabled ? clamped * 0.12 : clamped;
-                }
-                if (ytPlayer && typeof ytPlayer.setVolume === "function") {
-                  try {
-                    ytPlayer.setVolume(Math.round((hostMuted ? 0 : clamped) * 100));
-                  } catch (e) {}
-                }
+                streamVolume = Math.max(0, Math.min(1, Number(val) || 0));
+                volume.value = streamVolume.toFixed(2);
+                if (musicGain) musicGain.gain.value = micEnabled ? streamVolume * 0.12 : streamVolume;
+                if (ytPlayer?.setVolume) { try { ytPlayer.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100)); } catch (e) {} }
               }
 
-              window.addEventListener("hwVolumeChange", (e) => {
-                if (e?.detail && typeof e.detail.level === "number") {
-                  ensureAudioGraph();
-                  applyStreamVolume(e.detail.level);
-                }
-              });
+              window.addEventListener("hwVolumeChange", (e) => { if (typeof e?.detail?.level === "number") { ensureAudioGraph(); applyStreamVolume(e.detail.level); } });
 
               function ensureAudioGraph() {
                 if (!audioCtx) {
@@ -1977,520 +1754,224 @@ jobs:
                   micGain = audioCtx.createGain();
                   hostMonitorGain = audioCtx.createGain();
                   streamDest = audioCtx.createMediaStreamDestination();
-
                   musicGain.gain.value = micEnabled ? streamVolume * 0.12 : streamVolume;
                   micGain.gain.value = 0.0;
                   hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
-
                   playerNode.connect(musicGain);
                   musicGain.connect(hostMonitorGain);
                   hostMonitorGain.connect(audioCtx.destination);
                   musicGain.connect(streamDest);
                   micGain.connect(streamDest);
-
                   localStream = streamDest.stream;
                   currentTrack = localStream.getAudioTracks()[0] || null;
                 }
-                if (audioCtx.state === "suspended") {
-                  audioCtx.resume().catch(() => {});
-                }
+                if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
               }
 
               hostMuteBtn.onclick = () => {
                 hostMuted = !hostMuted;
                 ensureAudioGraph();
-                if (hostMonitorGain) {
-                  hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
-                }
+                if (hostMonitorGain) hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
                 player.muted = hostMuted;
-                if (ytPlayer) {
-                  try {
-                    if (hostMuted) ytPlayer.mute();
-                    else {
-                      ytPlayer.unMute();
-                      ytPlayer.setVolume(Math.round(streamVolume * 100));
-                    }
-                  } catch (e) {}
-                }
-                if (hostMuted) {
-                  hostMuteBtn.classList.add("muted");
-                  hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>';
-                } else {
-                  hostMuteBtn.classList.remove("muted");
-                  hostMuteBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i><span>Host Mute</span>';
-                }
+                if (ytPlayer) { try { if (hostMuted) ytPlayer.mute(); else { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(streamVolume * 100)); } } catch (e) {} }
+                hostMuteBtn.classList.toggle("muted", hostMuted);
+                hostMuteBtn.innerHTML = hostMuted ? '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>' : '<i class="fa-solid fa-volume-high"></i><span>Host Mute</span>';
               };
 
               async function syncAllListeners(forceReconnect = true) {
                 ensureAudioGraph();
                 syncListenersBtn.classList.add("syncing");
                 setTimeout(() => syncListenersBtn.classList.remove("syncing"), 700);
-
-                if (!ws || ws.readyState !== WebSocket.OPEN) {
-                  connectWS();
-                }
-
-                if (ws && ws.readyState === WebSocket.OPEN) {
+                if (!ws || ws.readyState !== WebSocket.OPEN) connectWS();
+                if (ws?.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
                   ws.send(JSON.stringify({ type: "sync-listeners" }));
                   ws.send(JSON.stringify({ type: "request-listeners" }));
                   ws.send(JSON.stringify({ type: "broadcaster-ready" }));
                 }
-
-                const targetIds = new Set([...knownListeners, ...pcs.keys()]);
-                for (const id of targetIds) {
-                  if (!id) continue;
-                  try {
-                    await makePeer(id, forceReconnect);
-                  } catch (e) {}
-                }
-
-                peerCount = Math.max(peerCount, targetIds.size);
+                for (const id of new Set([...knownListeners, ...pcs.keys()])) { if (id) await makePeer(id, forceReconnect).catch(() => {}); }
                 updateListenersUI();
-                if (!isHostYtActive()) {
-                  sendCurrentMetadata();
-                }
+                if (!isHostYtActive()) sendCurrentMetadata();
               }
+              syncListenersBtn.onclick = () => syncAllListeners(true);
 
-              syncListenersBtn.onclick = () => {
-                syncAllListeners(true);
-              };
-
-              function applyCoverUpdatesToDom(updates = []) {
-                if (!Array.isArray(updates) || !updates.length) return;
-                const mapById = new Map();
-                for (const u of updates) {
-                  if (u && u.id && u.cover) {
-                    mapById.set(String(u.id), u.cover);
-                  }
-                }
-                if (!mapById.size) return;
-
-                let changed = false;
-                for (const track of localTracksMeta) {
-                  const art = mapById.get(String(track.id));
-                  if (art && track.cover !== art) {
-                    track.cover = art;
-                    changed = true;
-                  }
-                }
-                if (!changed) return;
-
-                if (searchMode === "offline") {
-                  for (const [id, art] of mapById.entries()) {
-                    const row = listItemsWrap.querySelector(`.song[data-song-id="${CSS.escape(id)}"]`);
-                    if (!row) continue;
-                    const coverBox = row.querySelector(".cover");
-                    if (!coverBox) continue;
-                    const existingImg = coverBox.querySelector("img");
-                    if (existingImg) {
-                      if (existingImg.src !== art) existingImg.src = art;
-                    } else {
-                      coverBox.innerHTML = "";
-                      const img = document.createElement("img");
-                      img.src = art;
-                      img.alt = row.querySelector(".title")?.textContent || "Cover";
-                      img.loading = "lazy";
-                      img.decoding = "async";
-                      img.onerror = () => {
-                        img.remove();
-                        coverBox.innerHTML = '<i class="fa-solid fa-music"></i>';
-                      };
-                      coverBox.appendChild(img);
-                    }
-                  }
-                }
-              }
-
-              if (MusicScanner && typeof MusicScanner.addListener === "function") {
+              if (MusicScanner?.addListener) {
                 MusicScanner.addListener("onCoverArtBatch", (data) => {
                   const batch = Array.isArray(data?.covers) ? data.covers : [];
-                  applyCoverUpdatesToDom(batch);
+                  const mapById = new Map(batch.filter((u) => u?.id && u?.cover).map((u) => [String(u.id), u.cover]));
+                  for (const track of localTracksMeta) {
+                    const art = mapById.get(String(track.id));
+                    if (art) track.cover = art;
+                  }
+                  if (searchMode === "offline") renderPlaylist();
                 });
               }
 
               async function autoScanLocalSongs() {
-                if (searchMode === "offline") {
-                  listItemsWrap.innerHTML = `<div class="empty-msg">Loading all local songs...</div>`;
-                }
+                if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">Loading all local songs...</div>`;
                 localTracksMeta = [];
                 updateAllSongCountBadge();
-                if (searchMode === "offline") {
-                  tracksMeta = [];
-                  currentIndex = -1;
+                if (!MusicScanner?.scanAllSongs) {
+                  if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
+                  return;
                 }
-
                 try {
-                  if (!MusicScanner || typeof MusicScanner.scanAllSongs !== "function") {
-                    localTracksMeta = [];
-                    updateAllSongCountBadge();
-                    if (searchMode === "offline") {
-                      tracksMeta = [];
-                      listItemsWrap.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
-                    }
-                    return;
-                  }
                   const res = await MusicScanner.scanAllSongs();
-                  const list = Array.isArray(res?.songs) ? res.songs : [];
-                  const mapped = list.map((s, idx) => ({
-                    id: String(s.id || idx),
-                    title: s.title || "Unknown Track",
-                    artist: s.artist || "Unknown Artist",
-                    album: s.album || "",
-                    url: s.url,
-                    cover: s.cover || ""
-                  }));
-                  localTracksMeta = dedupeTracks(mapped);
+                  localTracksMeta = dedupeTracks((res?.songs || []).map((s, idx) => ({
+                    id: String(s.id || idx), title: s.title || "Unknown Track", artist: s.artist || "Unknown Artist",
+                    album: s.album || "", url: s.url, cover: s.cover || ""
+                  })));
                   updateAllSongCountBadge();
-
                   if (searchMode === "offline") {
                     tracksMeta = localTracksMeta;
-                    if (!tracksMeta.length) {
-                      listItemsWrap.innerHTML = `<div class="empty-msg">No songs found (recordings excluded). Tap rescan.</div>`;
-                      return;
-                    }
+                    if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">No songs found. Tap rescan.</div>`; return; }
                     renderPlaylist();
                   }
-
-                  if (localTracksMeta.length && typeof MusicScanner.loadCoversForSongs === "function") {
-                    const ids = localTracksMeta.map((t) => String(t.id));
-                    MusicScanner.loadCoversForSongs({ ids }).catch(() => {});
+                  if (localTracksMeta.length && MusicScanner.loadCoversForSongs) {
+                    MusicScanner.loadCoversForSongs({ ids: localTracksMeta.map((t) => String(t.id)) }).catch(() => {});
                   }
                 } catch (err) {
-                  const msg = err?.message || "Allow Music & Audio permission in App Settings, then tap rescan.";
-                  if (searchMode === "offline") {
-                    listItemsWrap.innerHTML = `<div class="empty-msg">${escapeHtml(msg)}</div>`;
-                  }
+                  if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">${escapeHtml(err?.message || "Permission required")}</div>`;
                 }
               }
 
               function renderPlaylist() {
                 if (!tracksMeta.length) return;
-                const sourceList = searchMode === "offline"
-                  ? dedupeTracks(tracksMeta)
-                  : tracksMeta.slice(0, MAX_ONLINE_SONGS);
+                const sourceList = searchMode === "offline" ? dedupeTracks(tracksMeta) : tracksMeta.slice(0, MAX_ONLINE_SONGS);
                 const q = searchMode === "offline" ? (songSearchInput?.value || "").trim().toLowerCase() : "";
                 const words = q ? q.split(/\s+/).filter(Boolean) : [];
-
                 const frag = document.createDocumentFragment();
                 let visibleCount = 0;
-
                 sourceList.forEach((track, idx) => {
                   const hay = `${track.title || ""} ${track.artist || ""} ${track.album || ""}`.toLowerCase();
-                  if (words.length && !words.every(w => hay.includes(w))) return;
-
+                  if (words.length && !words.every((w) => hay.includes(w))) return;
                   visibleCount++;
                   const item = document.createElement("div");
                   item.className = "song" + (idx === currentIndex ? " active" : "");
                   item.dataset.index = idx;
                   item.dataset.songId = String(track.id || idx);
-
                   const cover = document.createElement("div");
                   cover.className = "cover";
                   if (track.cover) {
                     const img = document.createElement("img");
-                    img.src = track.cover;
-                    img.alt = track.title;
-                    img.loading = "lazy";
-                    img.decoding = "async";
-                    img.onerror = () => {
-                      img.remove();
-                      cover.innerHTML = '<i class="fa-solid fa-music"></i>';
-                    };
+                    img.src = track.cover; img.alt = track.title; img.loading = "lazy"; img.decoding = "async";
+                    img.onerror = () => { img.remove(); cover.innerHTML = '<i class="fa-solid fa-music"></i>'; };
                     cover.appendChild(img);
-                  } else {
-                    cover.innerHTML = '<i class="fa-solid fa-music"></i>';
-                  }
-
+                  } else { cover.innerHTML = '<i class="fa-solid fa-music"></i>'; }
                   const meta = document.createElement("div");
                   meta.className = "meta";
-
-                  const title = document.createElement("div");
-                  title.className = "title";
-                  title.textContent = track.title;
-
-                  const artist = document.createElement("div");
-                  artist.className = "artist";
-                  artist.textContent = track.artist;
-
-                  meta.appendChild(title);
-                  meta.appendChild(artist);
-                  item.appendChild(cover);
-                  item.appendChild(meta);
-
+                  meta.innerHTML = `<div class="title">${escapeHtml(track.title)}</div><div class="artist">${escapeHtml(track.artist)}</div>`;
+                  item.append(cover, meta);
                   item.addEventListener("click", () => playSong(idx));
                   frag.appendChild(item);
                 });
-
-                if (visibleCount === 0) {
-                  listItemsWrap.innerHTML = `<div class="empty-msg">No matching song found for "${escapeHtml(q)}".</div>`;
-                  return;
-                }
-
-                listItemsWrap.innerHTML = "";
-                listItemsWrap.appendChild(frag);
+                listItemsWrap.innerHTML = visibleCount ? "" : `<div class="empty-msg">No matching song found.</div>`;
+                if (visibleCount) listItemsWrap.appendChild(frag);
                 if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
 
-              rescanBtn.onclick = () => {
-                clearYouTubePlayer();
-                if (searchMode !== "offline") {
-                  applySearchMode("offline");
-                }
-                autoScanLocalSongs();
-              };
-              window.addEventListener("DOMContentLoaded", () => {
-                updateUmpSummary();
-                autoScanLocalSongs();
-                connectWS();
-              });
+              rescanBtn.onclick = () => { clearYouTubePlayer(); if (searchMode !== "offline") applySearchMode("offline"); autoScanLocalSongs(); };
+              window.addEventListener("DOMContentLoaded", () => { updateUmpSummary(); autoScanLocalSongs(); connectWS(); });
 
               document.addEventListener("visibilitychange", () => {
-                if (audioCtx && audioCtx.state === "suspended") {
-                  audioCtx.resume().catch(() => {});
+                if (audioCtx?.state === "suspended") audioCtx.resume().catch(() => {});
+                if (document.hidden) {
+                  if (isHostYtActive() && ytIsPlaying) scheduleYtScreenOffResume();
+                } else {
+                  clearYtBackgroundRetries();
                 }
-                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) {
-                  connectWS();
-                }
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) connectWS();
               });
 
               setInterval(() => {
-                if (audioCtx && audioCtx.state === "suspended" && !player.paused) {
-                  audioCtx.resume().catch(() => {});
-                }
-                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) {
-                  connectWS();
-                }
+                if (audioCtx?.state === "suspended" && !player.paused) audioCtx.resume().catch(() => {});
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) connectWS();
               }, 15000);
 
               function connectWS() {
                 if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
                 ws = new WebSocket(WS_URL);
                 setStatusLoading(true);
-                pushDebugLog("WS ->", `Connecting ${WS_URL}`);
-
                 ws.onopen = () => {
-                  setStatusConnected(true);
-                  startWsHeartbeat();
-                  pushDebugLog("WS OPEN", `Connected ${WS_URL}`);
+                  setStatusConnected(true); startWsHeartbeat();
                   ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
                   ws.send(JSON.stringify({ type: "sync-listeners" }));
                   ws.send(JSON.stringify({ type: "request-listeners" }));
-                  if (isLiveActive) {
-                    for (const id of Array.from(pcs.keys())) {
-                      makePeer(id, true).catch(() => {});
-                    }
-                    if (!isHostYtActive()) {
-                      sendCurrentMetadata();
-                    }
-                  }
                 };
-
-                ws.onclose = () => {
-                  stopWsHeartbeat();
-                  setStatusConnected(false);
-                  pushDebugLog("WS CLOSE", "Disconnected, retrying in 2s");
-                  setTimeout(connectWS, 2000);
-                };
-
-                ws.onerror = () => {
-                  setStatusConnected(false);
-                  pushDebugLog("WS ERR", "WebSocket error");
-                };
-
-                ws.onmessage = async (evt) => {
-                  try {
-                    const msg = JSON.parse(evt.data);
-                    if (msg?.type && msg.type !== "pong") {
-                      pushDebugLog("WS <-", `${msg.type} ${msg.id || msg.from || ""}`);
-                    }
-                    await handleWSMessage(msg);
-                  } catch (e) {}
-                };
+                ws.onclose = () => { stopWsHeartbeat(); setStatusConnected(false); setTimeout(connectWS, 2000); };
+                ws.onerror = () => setStatusConnected(false);
+                ws.onmessage = async (evt) => { try { await handleWSMessage(JSON.parse(evt.data)); } catch (e) {} };
               }
 
               function ingestListenerIds(ids) {
                 if (!Array.isArray(ids)) return;
-                let added = false;
-                for (const rawId of ids) {
-                  const id = typeof rawId === "string" ? rawId : rawId?.id;
-                  if (id && !knownListeners.has(id)) {
-                    knownListeners.add(id);
-                    added = true;
-                  }
-                }
-                if (added || ids.length > 0) {
-                  peerCount = Math.max(peerCount, knownListeners.size);
-                  updateListenersUI();
-                }
-                if (isLiveActive) {
-                  for (const id of knownListeners) {
-                    makePeer(id, false).catch(() => {});
-                  }
-                }
+                for (const rawId of ids) { const id = typeof rawId === "string" ? rawId : rawId?.id; if (id) knownListeners.add(id); }
+                peerCount = Math.max(peerCount, knownListeners.size);
+                updateListenersUI();
+                if (isLiveActive) for (const id of knownListeners) makePeer(id, false).catch(() => {});
               }
 
               async function handleWSMessage(msg) {
                 if (!msg.type || msg.type === "pong") return;
-                if (msg.type === "listeners-list" || msg.type === "active-listeners" || msg.type === "synced-listeners") {
-                  ingestListenerIds(msg.listeners || msg.ids || msg.payload || []);
-                } else if (msg.type === "listener-joined") {
-                  if (msg.id) knownListeners.add(msg.id);
-                  peerCount = Math.max(peerCount + 1, knownListeners.size);
-                  updateListenersUI();
-                  if (msg.id && isLiveActive) await makePeer(msg.id, false);
-                } else if (msg.type === "peer-left") {
-                  if (msg.id) knownListeners.delete(msg.id);
-                  peerCount = Math.max(0, Math.min(peerCount - 1, knownListeners.size || Math.max(0, peerCount - 1)));
-                  updateListenersUI();
-                  if (msg.id && pcs.has(msg.id)) {
-                    try { pcs.get(msg.id).close(); } catch (e) {}
-                    pcs.delete(msg.id);
-                  }
-                } else if (msg.type === "answer") {
-                  const pc = pcs.get(msg.from);
-                  if (pc && msg.payload) await pc.setRemoteDescription(msg.payload).catch(() => {});
-                } else if (msg.type === "candidate") {
-                  const pc = pcs.get(msg.from);
-                  if (pc && msg.payload) try { await pc.addIceCandidate(msg.payload); } catch (e) {}
-                }
+                if (["listeners-list", "active-listeners", "synced-listeners"].includes(msg.type)) ingestListenerIds(msg.listeners || msg.ids || msg.payload || []);
+                else if (msg.type === "listener-joined") { if (msg.id) knownListeners.add(msg.id); peerCount = Math.max(peerCount + 1, knownListeners.size); updateListenersUI(); if (msg.id && isLiveActive) await makePeer(msg.id, false); }
+                else if (msg.type === "peer-left") { if (msg.id) { knownListeners.delete(msg.id); pcs.get(msg.id)?.close?.(); pcs.delete(msg.id); } peerCount = Math.max(0, knownListeners.size); updateListenersUI(); }
+                else if (msg.type === "answer") { const pc = pcs.get(msg.from); if (pc && msg.payload) await pc.setRemoteDescription(msg.payload).catch(() => {}); }
+                else if (msg.type === "candidate") { const pc = pcs.get(msg.from); if (pc && msg.payload) try { await pc.addIceCandidate(msg.payload); } catch (e) {} }
               }
 
-              function updateListenersUI() {
-                if (listenersCountEl) {
-                  listenersCountEl.textContent = String(Math.max(0, peerCount));
-                }
-              }
-              function setStatusLoading(flag) {
-                statusDot.classList.toggle("loading", !!flag);
-              }
+              function updateListenersUI() { if (listenersCountEl) listenersCountEl.textContent = String(Math.max(0, peerCount)); }
+              function setStatusLoading(flag) { statusDot.classList.toggle("loading", !!flag); }
               function setStatusConnected(connected) {
                 setStatusLoading(false);
-                if (connected) {
-                  statusDot.style.background = "var(--green)";
-                  statusDot.style.boxShadow = "0 0 8px rgba(0, 230, 118, 0.7)";
-                } else {
-                  statusDot.style.background = "var(--red)";
-                  statusDot.style.boxShadow = "0 0 8px rgba(255, 59, 59, 0.7)";
-                }
+                statusDot.style.background = connected ? "var(--green)" : "var(--red)";
+                statusDot.style.boxShadow = connected ? "0 0 8px rgba(0, 230, 118, 0.7)" : "0 0 8px rgba(255, 59, 59, 0.7)";
               }
 
-              reconnectBtn.onclick = () => {
-                setStatusLoading(true);
-                setStatusConnected(false);
-                stopWsHeartbeat();
-                if (ws) try { ws.close(); } catch (e) {}
-                setTimeout(connectWS, 900);
-              };
+              reconnectBtn.onclick = () => { setStatusLoading(true); setStatusConnected(false); stopWsHeartbeat(); try { ws?.close(); } catch (e) {} setTimeout(connectWS, 900); };
 
               playPauseBtn.addEventListener("click", async () => {
                 if (isHostYtActive()) {
                   const vid = tracksMeta[currentIndex]?.videoId || ytCurrentVideoId;
                   if (!vid) return;
                   const p = ensureYtPlayer(vid);
-                  if (ytIsPlaying) {
-                    try { if (p && typeof p.pauseVideo === "function") p.pauseVideo(); } catch (e) {}
-                    ytIsPlaying = false;
-                    playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
-                  } else {
-                    try { if (p && typeof p.playVideo === "function") p.playVideo(); } catch (e) {}
-                    ytIsPlaying = true;
-                    playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                  }
-                  notifyNativePipAvailability();
-                  updateUmpSummary();
-                  return;
+                  if (ytIsPlaying) { try { p?.pauseVideo?.(); } catch (e) {} ytIsPlaying = false; playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+                  else { try { p?.playVideo?.(); } catch (e) {} ytIsPlaying = true; playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; }
+                  notifyNativePipAvailability(); updateUmpSummary(); return;
                 }
-
                 if (!tracksMeta.length) return;
-                if (!player.src) {
-                  await playSong(currentIndex >= 0 ? currentIndex : 0);
-                  return;
-                }
+                if (!player.src) { await playSong(currentIndex >= 0 ? currentIndex : 0); return; }
                 ensureAudioGraph();
-                if (player.paused) {
-                  await player.play();
-                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                } else {
-                  player.pause();
-                  playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
-                }
+                if (player.paused) { await player.play(); playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; }
+                else { player.pause(); playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
               });
 
-              prevBtn.onclick = () => {
-                if (!tracksMeta.length) return;
-                playSong(currentIndex > 0 ? currentIndex - 1 : tracksMeta.length - 1);
-              };
-
-              nextBtn.onclick = () => {
-                if (!tracksMeta.length) return;
-                playSong((currentIndex + 1) % tracksMeta.length);
-              };
+              prevBtn.onclick = () => { if (tracksMeta.length) playSong(currentIndex > 0 ? currentIndex - 1 : tracksMeta.length - 1); };
+              nextBtn.onclick = () => { if (tracksMeta.length) playSong((currentIndex + 1) % tracksMeta.length); };
 
               seek.oninput = () => {
                 if (isHostYtActive()) {
-                  if (ytPlayer && typeof ytPlayer.getDuration === "function" && typeof ytPlayer.seekTo === "function") {
-                    try {
-                      const dur = Number(ytPlayer.getDuration()) || 0;
-                      const targetSec = dur > 0 ? (Number(seek.value) / 100) * dur : 0;
-                      ytPlayer.seekTo(targetSec, true);
-                    } catch (e) {}
-                  }
+                  const dur = Number(ytPlayer?.getDuration?.()) || 0;
+                  if (dur > 0) ytPlayer?.seekTo?.((Number(seek.value) / 100) * dur, true);
                   return;
                 }
                 if (player.duration) player.currentTime = (seek.value / 100) * player.duration;
               };
 
-              player.ontimeupdate = () => {
-                if (isHostYtActive()) return;
-                if (player.duration) seek.value = (player.currentTime / player.duration) * 100;
-              };
-
-              player.onended = () => {
-                if (tracksMeta.length) {
-                  playSong((currentIndex + 1) % tracksMeta.length);
-                } else {
-                  playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
-                }
-              };
-
-              player.onerror = () => {
-                if (tracksMeta.length > 1) {
-                  setTimeout(() => playSong((currentIndex + 1) % tracksMeta.length), 600);
-                }
-              };
-
-              volume.oninput = () => {
-                ensureAudioGraph();
-                applyStreamVolume(volume.value);
-              };
-              speed.oninput = () => {
-                const rate = Number(speed.value) || 1;
-                player.playbackRate = rate;
-                if (ytPlayer && typeof ytPlayer.setPlaybackRate === "function") {
-                  try { ytPlayer.setPlaybackRate(rate); } catch (e) {}
-                }
-              };
-
-              qualitySel.onchange = (e) => {
-                currentBitrate = parseInt(e.target.value, 10) || 128000;
-                if (qualityText) {
-                  qualityText.textContent = `${Math.round(currentBitrate / 1000)}k`;
-                }
-                setAllSendersBitrate(currentBitrate);
-              };
+              player.ontimeupdate = () => { if (!isHostYtActive() && player.duration) seek.value = (player.currentTime / player.duration) * 100; };
+              player.onended = () => { if (tracksMeta.length) playSong((currentIndex + 1) % tracksMeta.length); };
+              player.onerror = () => { if (tracksMeta.length > 1) setTimeout(() => playSong((currentIndex + 1) % tracksMeta.length), 600); };
+              volume.oninput = () => { ensureAudioGraph(); applyStreamVolume(volume.value); };
+              speed.oninput = () => { const rate = Number(speed.value) || 1; player.playbackRate = rate; try { ytPlayer?.setPlaybackRate?.(rate); } catch (e) {} };
+              qualitySel.onchange = (e) => { currentBitrate = parseInt(e.target.value, 10) || 128000; qualityText.textContent = `${Math.round(currentBitrate / 1000)}k`; setAllSendersBitrate(currentBitrate); };
 
               async function playSong(i) {
                 const meta = tracksMeta[i];
                 if (!meta) return;
                 currentIndex = i;
-
-                document.querySelectorAll("#listItemsWrap .song").forEach(el => el.classList.remove("active"));
+                document.querySelectorAll("#listItemsWrap .song").forEach((el) => el.classList.remove("active"));
                 const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
-                if (el) {
-                  el.classList.add("active");
-                  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                }
+                if (el) { el.classList.add("active"); el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
                 updateLiveBadge(i);
 
                 if (meta.isYouTube && meta.videoId) {
@@ -2498,53 +1979,35 @@ jobs:
                   ytIsPlaying = true;
                   seek.value = 0;
                   playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                  syncMediaSessionForYt(meta.title, meta.artist, meta.cover);
                   mountHostYtVideo(meta.videoId, true, 0);
                   updateUmpSummary();
                   return;
                 }
 
                 ensureAudioGraph();
-
                 const isHttpUrl = /^https?:\/\//i.test(meta.url);
-                player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc)
-                  ? window.Capacitor.convertFileSrc(meta.url)
-                  : meta.url;
-                pushDebugLog("AUDIO PLAY", `${meta.title} (${isHttpUrl ? "online" : "local"})`);
-                try {
-                  await player.play();
-                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                } catch (err) {}
-
+                player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc) ? window.Capacitor.convertFileSrc(meta.url) : meta.url;
+                try { await player.play(); playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; } catch (err) {}
                 await updateAllPeersTrack();
                 sendCurrentMetadata();
-
-                if (isLiveActive && LiveServiceControl?.startLiveService) {
-                  LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
-                }
+                if (isLiveActive && LiveServiceControl?.startLiveService) LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
               }
 
               function sendCurrentMetadata() {
                 if (isHostYtActive()) return;
                 const meta = tracksMeta[currentIndex];
-                if (!meta || !ws || ws.readyState !== WebSocket.OPEN) return;
-                ws.send(JSON.stringify({
-                  type: "metadata",
-                  payload: {
-                    title: meta.title || "Unknown",
-                    artist: meta.artist || "Unknown Artist",
-                    cover: meta.cover || ""
-                  }
-                }));
+                if (!meta || ws?.readyState !== WebSocket.OPEN) return;
+                ws.send(JSON.stringify({ type: "metadata", payload: { title: meta.title || "Unknown", artist: meta.artist || "Unknown Artist", cover: meta.cover || "" } }));
               }
 
               function updateLiveBadge(i) {
-                document.querySelectorAll("#listItemsWrap .song .live-badge").forEach(n => n.remove());
+                document.querySelectorAll("#listItemsWrap .song .live-badge").forEach((n) => n.remove());
                 if (isHostYtActive() || tracksMeta[i]?.isYouTube) return;
                 const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
                 if (!el) return;
                 const badge = document.createElement("div");
-                badge.className = "live-badge";
-                badge.textContent = "LIVE";
+                badge.className = "live-badge"; badge.textContent = "LIVE";
                 el.appendChild(badge);
               }
 
@@ -2553,24 +2016,14 @@ jobs:
                 if (!micEnabled) {
                   try {
                     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    const micSrc = audioCtx.createMediaStreamSource(micStream);
-                    micSrc.connect(micGain);
-                    musicGain.gain.value = streamVolume * 0.12;
-                    micGain.gain.value = 1.0;
-                    micEnabled = true;
-                    micBtn.style.background = "var(--green)";
-                    micBtn.style.color = "#000";
-                  } catch (e) {
-                    alert("Mic access denied");
-                  }
+                    audioCtx.createMediaStreamSource(micStream).connect(micGain);
+                    musicGain.gain.value = streamVolume * 0.12; micGain.gain.value = 1.0; micEnabled = true;
+                    micBtn.style.background = "var(--green)"; micBtn.style.color = "#000";
+                  } catch (e) { alert("Mic access denied"); }
                 } else {
-                  if (micStream) micStream.getTracks().forEach(t => t.stop());
-                  micStream = null;
-                  micEnabled = false;
-                  musicGain.gain.value = streamVolume;
-                  micGain.gain.value = 0.0;
-                  micBtn.style.background = "";
-                  micBtn.style.color = "";
+                  micStream?.getTracks().forEach((t) => t.stop()); micStream = null; micEnabled = false;
+                  musicGain.gain.value = streamVolume; micGain.gain.value = 0.0;
+                  micBtn.style.background = ""; micBtn.style.color = "";
                 }
               };
 
@@ -2579,138 +2032,54 @@ jobs:
                 knownListeners.add(id);
                 if (pcs.has(id)) {
                   const existing = pcs.get(id);
-                  if (forceRecreate) {
-                    try { existing.close(); } catch (e) {}
-                    pcs.delete(id);
-                  } else {
-                    try {
-                      if (existing.iceConnectionState === "closed" || existing.connectionState === "closed") pcs.delete(id);
-                      else return;
-                    } catch (e) {
-                      pcs.delete(id);
-                    }
-                  }
+                  if (forceRecreate) { try { existing.close(); } catch (e) {} pcs.delete(id); }
+                  else if (existing.connectionState !== "closed") return;
                 }
-
                 const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
                 pcs.set(id, pc);
                 try { if (currentTrack && localStream) pc.addTrack(currentTrack, localStream); } catch (e) {}
-
-                pc.onconnectionstatechange = () => {
-                  if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-                    pcs.delete(id);
-                    if (isLiveActive && ws && ws.readyState === WebSocket.OPEN) {
-                      setTimeout(() => makePeer(id, true).catch(() => {}), 1500);
-                    }
-                  }
-                };
-
-                pc.onicecandidate = e => {
-                  if (e.candidate && ws?.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: "candidate", target: id, payload: e.candidate }));
-                  }
-                };
-
+                pc.onicecandidate = (e) => { if (e.candidate && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "candidate", target: id, payload: e.candidate })); };
                 const offer = await pc.createOffer();
                 await pc.setLocalDescription(offer);
-                if (ws?.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({ type: "offer", target: id, payload: pc.localDescription }));
-                }
+                if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "offer", target: id, payload: pc.localDescription }));
                 setAllSendersBitrate(currentBitrate);
               }
 
               async function updateAllPeersTrack() {
                 if (!currentTrack || isHostYtActive()) return;
                 for (const [id, pc] of pcs.entries()) {
-                  const sender = pc.getSenders().find(s => s.track?.kind === "audio");
-                  if (sender) {
-                    try {
-                      await sender.replaceTrack(currentTrack);
-                      await setSenderBitrate(sender, currentBitrate);
-                    } catch (e) {
-                      try { await makePeer(id, true); } catch (err) {}
-                    }
-                  } else {
-                    try { pc.addTrack(currentTrack, localStream); } catch (e) {}
-                  }
+                  const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+                  if (sender) { try { await sender.replaceTrack(currentTrack); await setSenderBitrate(sender, currentBitrate); } catch (e) { await makePeer(id, true).catch(() => {}); } }
+                  else { try { pc.addTrack(currentTrack, localStream); } catch (e) {} }
                 }
               }
 
-              async function setAllSendersBitrate(bitrate) {
-                for (const pc of pcs.values()) {
-                  const sender = pc.getSenders().find(s => s.track?.kind === "audio");
-                  if (sender) await setSenderBitrate(sender, bitrate);
-                }
-              }
-
-              async function setSenderBitrate(sender, bitrate) {
-                if (!sender || !sender.getParameters) return;
-                try {
-                  const p = sender.getParameters();
-                  if (!p.encodings) p.encodings = [{}];
-                  p.encodings[0].maxBitrate = parseInt(bitrate, 10);
-                  await sender.setParameters(p);
-                } catch (e) {}
-              }
+              async function setAllSendersBitrate(bitrate) { for (const pc of pcs.values()) { const s = pc.getSenders().find((x) => x.track?.kind === "audio"); if (s) await setSenderBitrate(s, bitrate); } }
+              async function setSenderBitrate(sender, bitrate) { try { const p = sender.getParameters(); p.encodings = p.encodings || [{}]; p.encodings[0].maxBitrate = parseInt(bitrate, 10); await sender.setParameters(p); } catch (e) {} }
 
               goLiveBtn.onclick = async () => {
-                const nextActive = !isLiveActive;
-                if (nextActive) {
-                  if (!tracksMeta.length) {
-                    alert("No local songs scanned yet");
-                    return;
-                  }
-                  isLiveActive = true;
-                  goLiveBtn.classList.add("active");
-                  await startBroadcast();
-                } else {
-                  isLiveActive = false;
-                  goLiveBtn.classList.remove("active");
-                  stopBroadcast();
-                }
+                if (!isLiveActive) {
+                  if (!tracksMeta.length) { alert("No local songs scanned yet"); return; }
+                  isLiveActive = true; goLiveBtn.classList.add("active"); await startBroadcast();
+                } else { isLiveActive = false; goLiveBtn.classList.remove("active"); stopBroadcast(); }
               };
 
               async function startBroadcast() {
                 if (isHostYtActive()) return;
                 const meta = tracksMeta[currentIndex >= 0 ? currentIndex : 0];
-                if (LiveServiceControl?.startLiveService) {
-                  LiveServiceControl.startLiveService({
-                    title: meta?.title || "Bihar FM Live",
-                    artist: meta?.artist || "Live Studio"
-                  }).catch(() => {});
-                }
+                LiveServiceControl?.startLiveService?.({ title: meta?.title || "Bihar FM Live", artist: meta?.artist || "Live Studio" }).catch(() => {});
                 await playSong(currentIndex === -1 ? 0 : currentIndex);
-                if (ws?.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({ type: "sync-listeners" }));
-                  ws.send(JSON.stringify({ type: "request-listeners" }));
-                }
-                const targetIds = new Set([...knownListeners, ...pcs.keys()]);
-                for (const id of targetIds) {
-                  try { await makePeer(id, false); } catch (e) {}
-                }
+                for (const id of new Set([...knownListeners, ...pcs.keys()])) await makePeer(id, false).catch(() => {});
               }
 
               function stopBroadcast() {
-                if (LiveServiceControl?.stopLiveService) {
-                  LiveServiceControl.stopLiveService().catch(() => {});
-                }
-                for (const [, pc] of pcs.entries()) {
-                  try { pc.close(); } catch (e) {}
-                }
+                LiveServiceControl?.stopLiveService?.().catch(() => {});
+                for (const [, pc] of pcs.entries()) { try { pc.close(); } catch (e) {} }
                 updateListenersUI();
               }
 
-              function escapeHtml(str) {
-                return String(str).replace(/[&<>"']/g, m => ({
-                  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-                }[m]));
-              }
-
-              window.addEventListener("beforeunload", () => {
-                stopWsHeartbeat();
-                try { ws?.close(); } catch (e) {}
-                pcs.forEach(pc => { try { pc.close(); } catch (e) {} });
-              });
+              function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+              window.addEventListener("beforeunload", () => { stopWsHeartbeat(); clearYtBackgroundRetries(); try { ws?.close(); } catch (e) {} pcs.forEach((pc) => { try { pc.close(); } catch (e) {} }); });
             </script>
           </body>
           </html>
@@ -2719,28 +2088,14 @@ jobs:
       - name: Apply Host App Icon from GitHub (img/host.png)
         run: |
           mkdir -p /tmp/icon_src dist
-          if [ -f "img/host.png" ]; then
-            cp "img/host.png" /tmp/icon_src/host.png
-          else
-            curl -fsSL "https://raw.githubusercontent.com/Vivekmasona/wb/main/img/host.png" -o /tmp/icon_src/host.png
-          fi
+          if [ -f "img/host.png" ]; then cp "img/host.png" /tmp/icon_src/host.png; else curl -fsSL "https://raw.githubusercontent.com/Vivekmasona/wb/main/img/host.png" -o /tmp/icon_src/host.png; fi
           cp /tmp/icon_src/host.png dist/host.png
-
           python3 - << 'PY'
           from pathlib import Path
           import shutil
-
           src = Path("/tmp/icon_src/host.png")
           res_dir = Path("android/app/src/main/res")
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-
-          pil_ok = False
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
           try:
               from PIL import Image
               img = Image.open(src).convert("RGBA")
@@ -2750,22 +2105,14 @@ jobs:
               for folder, px in sizes.items():
                   out_dir = res_dir / folder
                   out_dir.mkdir(parents=True, exist_ok=True)
-                  resized = square.resize((px, px), Image.Resampling.LANCZOS)
-                  resized.save(out_dir / "ic_launcher.png", format="PNG")
-                  resized.save(out_dir / "ic_launcher_round.png", format="PNG")
-                  resized.save(out_dir / "ic_launcher_foreground.png", format="PNG")
-              pil_ok = True
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      square.resize((px, px), Image.Resampling.LANCZOS).save(out_dir / name, format="PNG")
           except Exception:
-              pil_ok = False
-
-          if not pil_ok:
               for folder in sizes:
                   out_dir = res_dir / folder
                   out_dir.mkdir(parents=True, exist_ok=True)
-                  shutil.copyfile(src, out_dir / "ic_launcher.png")
-                  shutil.copyfile(src, out_dir / "ic_launcher_round.png")
-                  shutil.copyfile(src, out_dir / "ic_launcher_foreground.png")
-
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      shutil.copyfile(src, out_dir / name)
           for v26 in res_dir.glob("mipmap-anydpi-v26"):
               shutil.rmtree(v26, ignore_errors=True)
           PY
@@ -2778,7 +2125,6 @@ jobs:
 
           cat << EOF > "$PKG_DIR/MusicScannerPlugin.java"
           package $PKG_NAME;
-
           import android.Manifest;
           import android.app.Activity;
           import android.content.ContentResolver;
@@ -2801,12 +2147,7 @@ jobs:
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import java.io.ByteArrayOutputStream;
-          import java.util.ArrayList;
-          import java.util.HashMap;
-          import java.util.HashSet;
-          import java.util.List;
-          import java.util.Map;
-          import java.util.Set;
+          import java.util.*;
 
           @CapacitorPlugin(name = "MusicScanner")
           public class MusicScannerPlugin extends Plugin {
@@ -2814,85 +2155,49 @@ jobs:
               private static PluginCall pendingScanCall = null;
               private static MusicScannerPlugin activeInstance = null;
 
-              @Override
-              public void load() {
-                  activeInstance = this;
-              }
+              @Override public void load() { activeInstance = this; }
 
               private String[] requiredAudioPermissions() {
-                  List<String> perms = new ArrayList<>();
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                      perms.add(Manifest.permission.READ_MEDIA_AUDIO);
-                  } else {
-                      perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-                  }
-                  return perms.toArray(new String[0]);
+                  return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                      ? new String[]{Manifest.permission.READ_MEDIA_AUDIO}
+                      : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
               }
 
               private boolean hasAudioPermission() {
                   for (String p : requiredAudioPermissions()) {
-                      if (ContextCompat.checkSelfPermission(getContext(), p) == PackageManager.PERMISSION_GRANTED) {
-                          return true;
-                      }
+                      if (ContextCompat.checkSelfPermission(getContext(), p) == PackageManager.PERMISSION_GRANTED) return true;
                   }
                   return false;
               }
 
-              @PluginMethod
-              public void scanAllSongs(PluginCall call) {
-                  if (hasAudioPermission()) {
-                      fetchSongs(call);
-                      return;
-                  }
+              @PluginMethod public void scanAllSongs(PluginCall call) {
+                  if (hasAudioPermission()) { fetchSongs(call); return; }
                   Activity act = getActivity();
-                  if (act != null) {
-                      pendingScanCall = call;
-                      ActivityCompat.requestPermissions(act, requiredAudioPermissions(), AUDIO_REQ_CODE);
-                  } else {
-                      fetchSongs(call);
-                  }
+                  if (act != null) { pendingScanCall = call; ActivityCompat.requestPermissions(act, requiredAudioPermissions(), AUDIO_REQ_CODE); }
+                  else fetchSongs(call);
               }
 
-              @PluginMethod
-              public void loadCoversForSongs(PluginCall call) {
+              @PluginMethod public void loadCoversForSongs(PluginCall call) {
                   JSArray idsArr = call.getArray("ids");
                   final List<Long> targetIds = new ArrayList<>();
                   if (idsArr != null) {
                       for (int i = 0; i < idsArr.length(); i++) {
-                          try {
-                              long parsed = Long.parseLong(String.valueOf(idsArr.get(i)));
-                              if (parsed > 0) targetIds.add(parsed);
-                          } catch (Exception ignored) {}
+                          try { long p = Long.parseLong(String.valueOf(idsArr.get(i))); if (p > 0) targetIds.add(p); } catch (Exception ignored) {}
                       }
                   }
                   call.resolve();
-
                   if (targetIds.isEmpty()) return;
-
                   new Thread(() -> {
                       try {
                           ContentResolver resolver = getContext().getContentResolver();
                           Map<Long, String> albumArtMap = loadAlbumArtOnly(resolver);
                           Map<Long, Long> idToAlbumId = new HashMap<>();
-
-                          Cursor c = resolver.query(
-                              MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                              new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ALBUM_ID},
-                              null,
-                              null,
-                              null
-                          );
+                          Cursor c = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ALBUM_ID}, null, null, null);
                           if (c != null) {
-                              int idCol = c.getColumnIndex(MediaStore.Audio.Media._ID);
-                              int albCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
-                              while (c.moveToNext()) {
-                                  long mid = idCol >= 0 ? c.getLong(idCol) : 0;
-                                  long aid = albCol >= 0 ? c.getLong(albCol) : 0;
-                                  if (mid > 0) idToAlbumId.put(mid, aid);
-                              }
+                              int idCol = c.getColumnIndex(MediaStore.Audio.Media._ID), albCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
+                              while (c.moveToNext()) { long mid = idCol >= 0 ? c.getLong(idCol) : 0; long aid = albCol >= 0 ? c.getLong(albCol) : 0; if (mid > 0) idToAlbumId.put(mid, aid); }
                               c.close();
                           }
-
                           JSArray batch = new JSArray();
                           for (Long songId : targetIds) {
                               String cover = "";
@@ -2901,108 +2206,44 @@ jobs:
                                   String aPath = albumArtMap.get(aid);
                                   if (aPath != null && !aPath.trim().isEmpty()) {
                                       java.io.File f = new java.io.File(aPath.trim());
-                                      if (f.exists() && f.length() > 0) {
-                                          cover = Uri.fromFile(f).toString();
-                                      }
+                                      if (f.exists() && f.length() > 0) cover = Uri.fromFile(f).toString();
                                   }
                               }
-
-                              if (cover.isEmpty()) {
-                                  Uri contentUri = ContentUris.withAppendedId(
-                                      MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId
-                                  );
-                                  cover = extractEmbeddedCover(contentUri);
-                              }
-
+                              if (cover.isEmpty()) cover = extractEmbeddedCover(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId));
                               if (!cover.isEmpty()) {
-                                  JSObject entry = new JSObject();
-                                  entry.put("id", String.valueOf(songId));
-                                  entry.put("cover", cover);
-                                  batch.put(entry);
+                                  JSObject entry = new JSObject(); entry.put("id", String.valueOf(songId)); entry.put("cover", cover); batch.put(entry);
                               }
-
-                              if (batch.length() >= 8) {
-                                  JSObject payload = new JSObject();
-                                  payload.put("covers", batch);
-                                  notifyListeners("onCoverArtBatch", payload);
-                                  batch = new JSArray();
-                              }
+                              if (batch.length() >= 8) { JSObject payload = new JSObject(); payload.put("covers", batch); notifyListeners("onCoverArtBatch", payload); batch = new JSArray(); }
                           }
-
-                          if (batch.length() > 0) {
-                              JSObject payload = new JSObject();
-                              payload.put("covers", batch);
-                              notifyListeners("onCoverArtBatch", payload);
-                          }
+                          if (batch.length() > 0) { JSObject payload = new JSObject(); payload.put("covers", batch); notifyListeners("onCoverArtBatch", payload); }
                       } catch (Exception ignored) {}
                   }).start();
               }
 
               public static void onActivityPermissionResult(int requestCode, int[] grantResults) {
                   if (requestCode != AUDIO_REQ_CODE) return;
-                  PluginCall call = pendingScanCall;
-                  pendingScanCall = null;
-                  if (call == null || activeInstance == null) return;
-                  activeInstance.fetchSongs(call);
+                  PluginCall call = pendingScanCall; pendingScanCall = null;
+                  if (call != null && activeInstance != null) activeInstance.fetchSongs(call);
               }
 
               private boolean isCallRecordingPath(String relPath, String filePath, String displayName) {
                   String p1 = relPath != null ? relPath.toLowerCase().replace("\\\\", "/") : "";
                   String p2 = filePath != null ? filePath.toLowerCase().replace("\\\\", "/") : "";
                   String fn = displayName != null ? displayName.toLowerCase() : "";
-
-                  boolean inRecordFolder = p1.contains("recordings/record/")
-                      || p1.endsWith("recordings/record")
-                      || p2.contains("/recordings/record/")
-                      || p2.endsWith("/recordings/record");
-
-                  if (inRecordFolder) {
-                      return true;
-                  }
-
-                  return p1.contains("call_rec")
-                      || p2.contains("call_rec")
-                      || p1.contains("call recording")
-                      || p2.contains("call recording")
-                      || p1.contains("call_recording")
-                      || p2.contains("call_recording")
-                      || p1.contains("call-recording")
-                      || p2.contains("call-recording")
-                      || p1.contains("cubeacr")
-                      || p2.contains("cubeacr")
-                      || fn.startsWith("call_")
-                      || fn.startsWith("call-")
-                      || fn.endsWith(".amr")
-                      || fn.endsWith(".3gp")
-                      || fn.endsWith(".opus");
+                  return p1.contains("recordings/record/") || p2.contains("/recordings/record/") || p1.contains("call_rec") || p2.contains("call_rec") || fn.endsWith(".amr") || fn.endsWith(".3gp");
               }
 
               private String normalizeKey(String input) {
-                  if (input == null) return "";
-                  return input.toLowerCase()
-                      .replaceAll("\\\\([^)]*\\\\)|\\\\[[^]]*\\\\]", " ")
-                      .replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ")
-                      .trim();
+                  return input == null ? "" : input.toLowerCase().replaceAll("\\\\([^)]*\\\\)|\\\\[[^]]*\\\\]", " ").replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ").trim();
               }
 
               private Map<Long, String> loadAlbumArtOnly(ContentResolver resolver) {
                   Map<Long, String> map = new HashMap<>();
                   try {
-                      String[] proj = {
-                          MediaStore.Audio.Albums._ID,
-                          MediaStore.Audio.Albums.ALBUM_ART
-                      };
-                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, proj, null, null, null);
+                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Albums._ID, MediaStore.Audio.Albums.ALBUM_ART}, null, null, null);
                       if (c != null) {
-                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID);
-                          int imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
-                          while (c.moveToNext()) {
-                              long aid = idCol >= 0 ? c.getLong(idCol) : 0;
-                              String aPath = imgCol >= 0 ? c.getString(imgCol) : "";
-                              if (aid > 0 && aPath != null && !aPath.isEmpty()) {
-                                  map.put(aid, aPath);
-                              }
-                          }
+                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID), imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                          while (c.moveToNext()) { long aid = idCol >= 0 ? c.getLong(idCol) : 0; String aPath = imgCol >= 0 ? c.getString(imgCol) : ""; if (aid > 0 && aPath != null && !aPath.isEmpty()) map.put(aid, aPath); }
                           c.close();
                       }
                   } catch (Exception ignored) {}
@@ -3012,27 +2253,10 @@ jobs:
               private Map<Long, String[]> loadAlbumLookup(ContentResolver resolver) {
                   Map<Long, String[]> map = new HashMap<>();
                   try {
-                      String[] proj = {
-                          MediaStore.Audio.Albums._ID,
-                          MediaStore.Audio.Albums.ARTIST,
-                          MediaStore.Audio.Albums.ALBUM_ART
-                      };
-                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, proj, null, null, null);
+                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Albums._ID, MediaStore.Audio.Albums.ARTIST, MediaStore.Audio.Albums.ALBUM_ART}, null, null, null);
                       if (c != null) {
-                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID);
-                          int artCol = c.getColumnIndex(MediaStore.Audio.Albums.ARTIST);
-                          int imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
-                          while (c.moveToNext()) {
-                              long aid = idCol >= 0 ? c.getLong(idCol) : 0;
-                              String aArtist = artCol >= 0 ? c.getString(artCol) : "";
-                              String aPath = imgCol >= 0 ? c.getString(imgCol) : "";
-                              if (aid > 0) {
-                                  map.put(aid, new String[]{
-                                      aArtist != null ? aArtist : "",
-                                      aPath != null ? aPath : ""
-                                  });
-                              }
-                          }
+                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID), artCol = c.getColumnIndex(MediaStore.Audio.Albums.ARTIST), imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                          while (c.moveToNext()) { long aid = idCol >= 0 ? c.getLong(idCol) : 0; if (aid > 0) map.put(aid, new String[]{artCol >= 0 && c.getString(artCol) != null ? c.getString(artCol) : "", imgCol >= 0 && c.getString(imgCol) != null ? c.getString(imgCol) : ""}); }
                           c.close();
                       }
                   } catch (Exception ignored) {}
@@ -3040,10 +2264,10 @@ jobs:
               }
 
               private String extractEmbeddedCover(Uri contentUri) {
-                  MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                  MediaMetadataRetriever r = new MediaMetadataRetriever();
                   try {
-                      retriever.setDataSource(getContext(), contentUri);
-                      byte[] art = retriever.getEmbeddedPicture();
+                      r.setDataSource(getContext(), contentUri);
+                      byte[] art = r.getEmbeddedPicture();
                       if (art != null && art.length > 0) {
                           Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
                           if (bmp != null) {
@@ -3053,46 +2277,20 @@ jobs:
                               return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
                           }
                       }
-                  } catch (Exception ignored) {
-                  } finally {
-                      try { retriever.release(); } catch (Exception ignored) {}
-                  }
+                  } catch (Exception ignored) {} finally { try { r.release(); } catch (Exception ignored) {} }
                   return "";
               }
 
               private void fetchSongs(PluginCall call) {
                   new Thread(() -> {
                       JSArray songList = new JSArray();
-                      Set<String> seenTitles = new HashSet<>();
-                      Set<String> seenTitleArtist = new HashSet<>();
+                      Set<String> seen = new HashSet<>();
                       try {
                           ContentResolver resolver = getContext().getContentResolver();
                           Map<Long, String[]> albumLookup = loadAlbumLookup(resolver);
-                          Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                          List<String> projList = new ArrayList<>();
-                          projList.add(MediaStore.Audio.Media._ID);
-                          projList.add(MediaStore.Audio.Media.TITLE);
-                          projList.add(MediaStore.Audio.Media.ARTIST);
-                          projList.add(MediaStore.Audio.Media.ALBUM);
-                          projList.add(MediaStore.Audio.Media.ALBUM_ID);
-                          projList.add(MediaStore.Audio.Media.DISPLAY_NAME);
-                          projList.add(MediaStore.Audio.Media.RELATIVE_PATH);
-                          projList.add(MediaStore.Audio.Media.DATA);
-                          String[] projection = projList.toArray(new String[0]);
-
-                          String sortOrder = MediaStore.Audio.Media._ID + " DESC";
-                          Cursor cursor = resolver.query(uri, projection, null, null, sortOrder);
-
+                          Cursor cursor = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.DATA}, null, null, MediaStore.Audio.Media._ID + " DESC");
                           if (cursor != null) {
-                              int idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID);
-                              int titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE);
-                              int artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST);
-                              int albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM);
-                              int albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
-                              int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
-                              int relPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH);
-                              int dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
-
+                              int idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID), titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE), artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST), albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM), albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID), nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME), relPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH), dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
                               while (cursor.moveToNext()) {
                                   long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
                                   String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
@@ -3100,70 +2298,27 @@ jobs:
                                   String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
                                   long albumId = albumIdCol >= 0 ? cursor.getLong(albumIdCol) : 0;
                                   String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
-                                  String relPath = relPathCol >= 0 ? cursor.getString(relPathCol) : null;
-                                  String filePath = dataCol >= 0 ? cursor.getString(dataCol) : null;
-
-                                  if (isCallRecordingPath(relPath, filePath, displayName)) {
-                                      continue;
-                                  }
-
+                                  if (isCallRecordingPath(relPathCol >= 0 ? cursor.getString(relPathCol) : null, dataCol >= 0 ? cursor.getString(dataCol) : null, displayName)) continue;
                                   String[] albumInfo = albumLookup.get(albumId);
-                                  String albumArtist = albumInfo != null ? albumInfo[0] : "";
-                                  String albumArtPath = albumInfo != null ? albumInfo[1] : "";
-
-                                  String cleanTitle = (title != null && !title.trim().isEmpty())
-                                      ? title.trim()
-                                      : ((displayName != null && !displayName.trim().isEmpty())
-                                          ? displayName.replaceFirst("\\\\.[^.]+$", "")
-                                          : "Unknown Track");
-
-                                  String cleanArtist = "";
-                                  if (artist != null && !artist.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(artist.trim())) {
-                                      cleanArtist = artist.trim();
-                                  } else if (!albumArtist.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(albumArtist.trim())) {
-                                      cleanArtist = albumArtist.trim();
-                                  } else if (album != null && !album.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(album.trim())) {
-                                      cleanArtist = album.trim();
-                                  } else {
-                                      cleanArtist = "Bihar FM Artist";
-                                  }
-
-                                  String normTitle = normalizeKey(cleanTitle);
-                                  String normTitleArtist = normTitle + "__" + normalizeKey(cleanArtist);
-                                  if ((!normTitle.isEmpty() && seenTitles.contains(normTitle))
-                                      || seenTitleArtist.contains(normTitleArtist)) {
-                                      continue;
-                                  }
-                                  if (!normTitle.isEmpty()) seenTitles.add(normTitle);
-                                  seenTitleArtist.add(normTitleArtist);
-
+                                  String cleanTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : (displayName != null ? displayName.replaceFirst("\\\\.[^.]+$", "") : "Unknown Track");
+                                  String cleanArtist = (artist != null && !artist.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(artist.trim())) ? artist.trim() : (albumInfo != null && !albumInfo[0].isEmpty() ? albumInfo[0] : "Bihar FM Artist");
+                                  String key = normalizeKey(cleanTitle) + "__" + normalizeKey(cleanArtist);
+                                  if (seen.contains(key)) continue;
+                                  seen.add(key);
                                   String cover = "";
-                                  if (!albumArtPath.trim().isEmpty()) {
-                                      java.io.File f = new java.io.File(albumArtPath.trim());
-                                      if (f.exists() && f.length() > 0) {
-                                          cover = Uri.fromFile(f).toString();
-                                      }
+                                  if (albumInfo != null && !albumInfo[1].trim().isEmpty()) {
+                                      java.io.File f = new java.io.File(albumInfo[1].trim());
+                                      if (f.exists() && f.length() > 0) cover = Uri.fromFile(f).toString();
                                   }
-
-                                  Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
                                   JSObject item = new JSObject();
-                                  item.put("id", String.valueOf(id));
-                                  item.put("title", cleanTitle);
-                                  item.put("artist", cleanArtist);
-                                  item.put("album", album != null ? album : "");
-                                  item.put("url", contentUri.toString());
-                                  item.put("cover", cover);
+                                  item.put("id", String.valueOf(id)); item.put("title", cleanTitle); item.put("artist", cleanArtist);
+                                  item.put("album", album != null ? album : ""); item.put("url", ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()); item.put("cover", cover);
                                   songList.put(item);
                               }
                               cursor.close();
                           }
-
-                          JSObject ret = new JSObject();
-                          ret.put("songs", songList);
-                          call.resolve(ret);
-                      } catch (Exception e) {
-                          call.reject("Allow Music & Audio permission in App Settings, then tap rescan.");
-                      }
+                          JSObject ret = new JSObject(); ret.put("songs", songList); call.resolve(ret);
+                      } catch (Exception e) { call.reject("Allow Music & Audio permission in App Settings, then tap rescan."); }
                   }).start();
               }
           }
@@ -3171,18 +2326,10 @@ jobs:
 
           cat << EOF > "$PKG_DIR/LiveBroadcastService.java"
           package $PKG_NAME;
-
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.app.Service;
-          import android.content.Context;
-          import android.content.Intent;
+          import android.app.*;
+          import android.content.*;
           import android.net.wifi.WifiManager;
-          import android.os.Build;
-          import android.os.IBinder;
-          import android.os.PowerManager;
+          import android.os.*;
           import androidx.core.app.NotificationCompat;
 
           public class LiveBroadcastService extends Service {
@@ -3190,71 +2337,42 @@ jobs:
               private PowerManager.WakeLock wakeLock;
               private WifiManager.WifiLock wifiLock;
 
-              @Override
-              public void onCreate() {
+              @Override public void onCreate() {
                   super.onCreate();
                   createChannel();
                   PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-                  if (pm != null) {
-                      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM::LiveWakeLock");
-                      wakeLock.acquire();
-                  }
+                  if (pm != null) { wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM::LiveWakeLock"); wakeLock.acquire(); }
                   WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                  if (wm != null) {
-                      wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BiharFM::LiveWifiLock");
-                      wifiLock.acquire();
-                  }
+                  if (wm != null) { wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BiharFM::LiveWifiLock"); wifiLock.acquire(); }
               }
 
-              @Override
-              public int onStartCommand(Intent intent, int flags, int startId) {
+              @Override public int onStartCommand(Intent intent, int flags, int startId) {
                   String title = intent != null && intent.hasExtra("title") ? intent.getStringExtra("title") : "Bihar FM Studio";
                   String artist = intent != null && intent.hasExtra("artist") ? intent.getStringExtra("artist") : "Live Broadcast";
-
-                  Intent openIntent = new Intent(this, MainActivity.class);
-                  openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                  PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
-
-                  Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-                      .setContentTitle("LIVE: " + title)
-                      .setContentText(artist)
-                      .setSmallIcon(android.R.drawable.ic_media_play)
-                      .setContentIntent(pi)
-                      .setOngoing(true)
-                      .build();
-
+                  PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE);
+                  Notification n = new NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle("LIVE: " + title).setContentText(artist).setSmallIcon(android.R.drawable.ic_media_play).setContentIntent(pi).setOngoing(true).build();
                   startForeground(101, n);
                   return START_STICKY;
               }
 
-              @Override
-              public void onTaskRemoved(Intent rootIntent) {
+              @Override public void onTaskRemoved(Intent rootIntent) {
                   super.onTaskRemoved(rootIntent);
                   Intent restart = new Intent(getApplicationContext(), LiveBroadcastService.class);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      getApplicationContext().startForegroundService(restart);
-                  } else {
-                      getApplicationContext().startService(restart);
-                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getApplicationContext().startForegroundService(restart);
+                  else getApplicationContext().startService(restart);
               }
 
-              @Override
-              public void onDestroy() {
+              @Override public void onDestroy() {
                   if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
                   if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
                   super.onDestroy();
               }
 
-              @Override
-              public IBinder onBind(Intent intent) {
-                  return null;
-              }
+              @Override public IBinder onBind(Intent intent) { return null; }
 
               private void createChannel() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      NotificationChannel ch = new NotificationChannel(
-                          CHANNEL_ID, "Bihar FM Live Stream", NotificationManager.IMPORTANCE_LOW
-                      );
+                      NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Bihar FM Live Stream", NotificationManager.IMPORTANCE_LOW);
                       NotificationManager nm = getSystemService(NotificationManager.class);
                       if (nm != null) nm.createNotificationChannel(ch);
                   }
@@ -3264,31 +2382,21 @@ jobs:
 
           cat << EOF > "$PKG_DIR/PipControlPlugin.java"
           package $PKG_NAME;
-
-          import android.app.Activity;
-          import android.app.PictureInPictureParams;
+          import android.app.*;
           import android.os.Build;
           import android.util.Rational;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.*;
           import com.getcapacitor.annotation.CapacitorPlugin;
 
           @CapacitorPlugin(name = "PipControl")
           public class PipControlPlugin extends Plugin {
-              @PluginMethod
-              public void setYtPipEligible(PluginCall call) {
+              @PluginMethod public void setYtPipEligible(PluginCall call) {
                   final boolean eligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
                   MainActivity.setYtPipEligibleState(eligible);
                   final Activity act = getActivity();
                   if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                       act.runOnUiThread(() -> {
-                          try {
-                              PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
-                                  .setAspectRatio(new Rational(16, 9))
-                                  .setAutoEnterEnabled(eligible);
-                              act.setPictureInPictureParams(builder.build());
-                          } catch (Exception ignored) {}
+                          try { act.setPictureInPictureParams(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).setAutoEnterEnabled(eligible).build()); } catch (Exception ignored) {}
                       });
                   }
                   call.resolve();
@@ -3298,118 +2406,80 @@ jobs:
 
           cat << EOF > "$MAIN_ACTIVITY_JAVA"
           package $PKG_NAME;
-
           import android.app.PictureInPictureParams;
-          import android.content.Context;
-          import android.content.Intent;
+          import android.content.*;
           import android.content.res.Configuration;
           import android.graphics.Color;
           import android.media.AudioManager;
-          import android.os.Build;
-          import android.os.Bundle;
+          import android.os.*;
           import android.util.Rational;
-          import android.view.KeyEvent;
-          import android.view.View;
-          import android.view.Window;
-          import android.view.WindowManager;
+          import android.view.*;
           import androidx.annotation.NonNull;
-          import androidx.core.view.WindowCompat;
-          import androidx.core.view.WindowInsetsCompat;
-          import androidx.core.view.WindowInsetsControllerCompat;
-          import com.getcapacitor.BridgeActivity;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
+          import androidx.core.view.*;
+          import com.getcapacitor.*;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import java.util.Locale;
 
           public class MainActivity extends BridgeActivity {
               private static volatile boolean ytPipEligible = false;
+              private AudioManager.OnAudioFocusChangeListener audioFocusListener;
 
-              public static void setYtPipEligibleState(boolean eligible) {
-                  ytPipEligible = eligible;
-              }
+              public static void setYtPipEligibleState(boolean eligible) { ytPipEligible = eligible; }
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
+              @Override public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(MusicScannerPlugin.class);
                   registerPlugin(LiveServiceControlPlugin.class);
                   registerPlugin(PipControlPlugin.class);
                   super.onCreate(savedInstanceState);
                   setVolumeControlStream(AudioManager.STREAM_MUSIC);
+                  requestAudioFocus();
                   applyImmersiveFullScreen();
               }
 
-              @Override
-              public void onResume() {
-                  super.onResume();
-                  applyImmersiveFullScreen();
-                  dispatchPipStateToWeb(isInPictureInPictureModeCompat());
+              private void requestAudioFocus() {
+                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                  if (am == null) return;
+                  audioFocusListener = focusChange -> {
+                      if (focusChange == AudioManager.AUDIOFOCUS_GAIN) dispatchMediaAction("play");
+                  };
+                  am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
               }
 
-              @Override
-              public void onWindowFocusChanged(boolean hasFocus) {
-                  super.onWindowFocusChanged(hasFocus);
-                  if (hasFocus) {
-                      applyImmersiveFullScreen();
-                  }
+              private void dispatchMediaAction(String action) {
+                  if (getBridge() == null || getBridge().getWebView() == null) return;
+                  final String js = "window.dispatchEvent(new CustomEvent('nativeMediaAction',{detail:{action:'" + action + "'}}));";
+                  getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
               }
+
+              @Override public void onResume() { super.onResume(); applyImmersiveFullScreen(); dispatchPipStateToWeb(isInPictureInPictureModeCompat()); }
+              @Override public void onWindowFocusChanged(boolean hasFocus) { super.onWindowFocusChanged(hasFocus); if (hasFocus) applyImmersiveFullScreen(); }
 
               private void applyImmersiveFullScreen() {
                   Window window = getWindow();
                   if (window == null) return;
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                      window.getAttributes().layoutInDisplayCutoutMode =
-                          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                   window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                   window.setStatusBarColor(Color.TRANSPARENT);
                   window.setNavigationBarColor(Color.TRANSPARENT);
                   WindowCompat.setDecorFitsSystemWindows(window, false);
-                  View decorView = window.getDecorView();
-                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
-                  if (controller != null) {
-                      controller.hide(WindowInsetsCompat.Type.systemBars());
-                      controller.setSystemBarsBehavior(
-                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                      );
-                  }
+                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                  if (controller != null) { controller.hide(WindowInsetsCompat.Type.systemBars()); controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
               }
 
-              private boolean isInPictureInPictureModeCompat() {
-                  return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode();
-              }
+              private boolean isInPictureInPictureModeCompat() { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode(); }
 
               private boolean enterYtPipIfEligible() {
-                  if (!ytPipEligible || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                      return false;
-                  }
-                  if (isInPictureInPictureMode()) {
-                      return true;
-                  }
+                  if (!ytPipEligible || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+                  if (isInPictureInPictureMode()) return true;
                   try {
-                      PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
-                          .setAspectRatio(new Rational(16, 9));
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                          builder.setAutoEnterEnabled(true);
-                      }
-                      return enterPictureInPictureMode(builder.build());
-                  } catch (Exception e) {
-                      return false;
-                  }
+                      PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9));
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(true);
+                      return enterPictureInPictureMode(b.build());
+                  } catch (Exception e) { return false; }
               }
 
-              @Override
-              public void onUserLeaveHint() {
-                  super.onUserLeaveHint();
-                  enterYtPipIfEligible();
-              }
-
-              @Override
-              public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
-                  super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-                  dispatchPipStateToWeb(isInPictureInPictureMode);
-              }
+              @Override public void onUserLeaveHint() { super.onUserLeaveHint(); enterYtPipIfEligible(); }
+              @Override public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) { super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig); dispatchPipStateToWeb(isInPictureInPictureMode); }
 
               private void dispatchPipStateToWeb(boolean inPip) {
                   if (getBridge() == null || getBridge().getWebView() == null) return;
@@ -3417,14 +2487,11 @@ jobs:
                   getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
               }
 
-              @Override
-              public boolean dispatchKeyEvent(KeyEvent event) {
+              @Override public boolean dispatchKeyEvent(KeyEvent event) {
                   int keyCode = event.getKeyCode();
                   if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
                       boolean handled = super.dispatchKeyEvent(event);
-                      if (event.getAction() == KeyEvent.ACTION_UP) {
-                          syncHardwareVolumeToWeb();
-                      }
+                      if (event.getAction() == KeyEvent.ACTION_UP) syncHardwareVolumeToWeb();
                       return handled;
                   }
                   return super.dispatchKeyEvent(event);
@@ -3433,52 +2500,24 @@ jobs:
               private void syncHardwareVolumeToWeb() {
                   AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                   if (am == null || getBridge() == null || getBridge().getWebView() == null) return;
-                  int current = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-                  int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                  int current = am.getStreamVolume(AudioManager.STREAM_MUSIC), max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
                   float level = max > 0 ? ((float) current / (float) max) : 0.8f;
-                  final String js = String.format(
-                      Locale.US,
-                      "window.dispatchEvent(new CustomEvent('hwVolumeChange',{detail:{level:%.3f}}));",
-                      level
-                  );
+                  final String js = String.format(Locale.US, "window.dispatchEvent(new CustomEvent('hwVolumeChange',{detail:{level:%.3f}}));", level);
                   getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
               }
 
-              @Override
-              public void onBackPressed() {
-                  if (enterYtPipIfEligible()) {
-                      return;
-                  }
-                  moveTaskToBack(true);
-              }
-
-              @Override
-              public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                  MusicScannerPlugin.onActivityPermissionResult(requestCode, grantResults);
-              }
+              @Override public void onBackPressed() { if (enterYtPipIfEligible()) return; moveTaskToBack(true); }
+              @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); MusicScannerPlugin.onActivityPermissionResult(requestCode, grantResults); }
 
               @CapacitorPlugin(name = "LiveServiceControl")
               public static class LiveServiceControlPlugin extends Plugin {
-                  @PluginMethod
-                  public void startLiveService(PluginCall call) {
+                  @PluginMethod public void startLiveService(PluginCall call) {
                       Intent intent = new Intent(getContext(), LiveBroadcastService.class);
-                      intent.putExtra("title", call.getString("title", "Bihar FM Live"));
-                      intent.putExtra("artist", call.getString("artist", "Live Studio"));
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                          getContext().startForegroundService(intent);
-                      } else {
-                          getContext().startService(intent);
-                      }
+                      intent.putExtra("title", call.getString("title", "Bihar FM Live")); intent.putExtra("artist", call.getString("artist", "Live Studio"));
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent); else getContext().startService(intent);
                       call.resolve();
                   }
-
-                  @PluginMethod
-                  public void stopLiveService(PluginCall call) {
-                      Intent intent = new Intent(getContext(), LiveBroadcastService.class);
-                      getContext().stopService(intent);
-                      call.resolve();
-                  }
+                  @PluginMethod public void stopLiveService(PluginCall call) { getContext().stopService(new Intent(getContext(), LiveBroadcastService.class)); call.resolve(); }
               }
           }
           EOF
@@ -3486,66 +2525,30 @@ jobs:
           python3 - << 'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           ANDROID_NS = "http://schemas.android.com/apk/res/android"
           ET.register_namespace("android", ANDROID_NS)
           A = f"{{{ANDROID_NS}}}"
-
           tree = ET.parse(manifest_path)
           root = tree.getroot()
-
-          desired_perms = [
-              "android.permission.INTERNET",
-              "android.permission.RECORD_AUDIO",
-              "android.permission.MODIFY_AUDIO_SETTINGS",
-              "android.permission.READ_MEDIA_AUDIO",
-              "android.permission.READ_EXTERNAL_STORAGE",
-              "android.permission.WAKE_LOCK",
-              "android.permission.FOREGROUND_SERVICE",
-              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-          ]
-
-          existing_perms = {
-              el.attrib.get(f"{A}name")
-              for el in root.findall("uses-permission")
-          }
-
+          desired_perms = ["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WAKE_LOCK", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"]
+          existing_perms = {el.attrib.get(f"{A}name") for el in root.findall("uses-permission")}
           insert_idx = 0
           for idx, child in enumerate(list(root)):
-              if child.tag == "uses-permission":
-                  insert_idx = idx + 1
-
+              if child.tag == "uses-permission": insert_idx = idx + 1
           for perm in desired_perms:
               if perm not in existing_perms:
                   elem = ET.Element("uses-permission", {f"{A}name": perm})
-                  if perm == "android.permission.READ_EXTERNAL_STORAGE":
-                      elem.attrib[f"{A}maxSdkVersion"] = "32"
-                  root.insert(insert_idx, elem)
-                  insert_idx += 1
-
+                  if perm == "android.permission.READ_EXTERNAL_STORAGE": elem.attrib[f"{A}maxSdkVersion"] = "32"
+                  root.insert(insert_idx, elem); insert_idx += 1
           app = root.find("application")
           if app is not None:
               for act in app.findall("activity"):
-                  act_name = act.attrib.get(f"{A}name", "")
-                  if "MainActivity" in act_name:
+                  if "MainActivity" in act.attrib.get(f"{A}name", ""):
                       act.attrib[f"{A}supportsPictureInPicture"] = "true"
-                      act.attrib[f"{A}configChanges"] = (
-                          "screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
-                      )
-
-              has_service = any(
-                  svc.attrib.get(f"{A}name") == ".LiveBroadcastService"
-                  for svc in app.findall("service")
-              )
-              if not has_service:
-                  svc = ET.SubElement(app, "service", {
-                      f"{A}name": ".LiveBroadcastService",
-                      f"{A}enabled": "true",
-                      f"{A}exported": "false",
-                      f"{A}foregroundServiceType": "mediaPlayback",
-                  })
-
+                      act.attrib[f"{A}configChanges"] = "screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+              if not any(svc.attrib.get(f"{A}name") == ".LiveBroadcastService" for svc in app.findall("service")):
+                  ET.SubElement(app, "service", {f"{A}name": ".LiveBroadcastService", f"{A}enabled": "true", f"{A}exported": "false", f"{A}foregroundServiceType": "mediaPlayback"})
           tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
           PY
 
@@ -3554,23 +2557,10 @@ jobs:
           ./node_modules/.bin/cap sync android
           cat << 'INIT_EOF' > /tmp/maven-mirror.gradle
           allprojects {
-              buildscript {
-                  repositories {
-                      maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-                      maven { url = uri("https://repo1.maven.org/maven2/") }
-                      google()
-                      mavenCentral()
-                  }
-              }
-              repositories {
-                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-                  maven { url = uri("https://repo1.maven.org/maven2/") }
-                  google()
-                  mavenCentral()
-              }
+              buildscript { repositories { maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") } maven { url = uri("https://repo1.maven.org/maven2/") } google() mavenCentral() } }
+              repositories { maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") } maven { url = uri("https://repo1.maven.org/maven2/") } google() mavenCentral() }
           }
           INIT_EOF
-
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --init-script /tmp/maven-mirror.gradle --no-daemon
@@ -3580,3 +2570,4 @@ jobs:
         with:
           name: bihar-fm-studio-host-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
