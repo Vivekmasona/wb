@@ -605,6 +605,12 @@ jobs:
                 transition: transform 0.14s ease, box-shadow 0.14s ease;
               }
 
+              .sidebar input[type="range"]:hover::-webkit-slider-thumb,
+              .sidebar input[type="range"]:active::-webkit-slider-thumb {
+                transform: scale(1.16);
+                box-shadow: 0 0 12px rgba(255, 43, 43, 0.8), 0 0 0 3px rgba(255, 43, 43, 0.22);
+              }
+
               .sidebar input[type="range"]::-moz-range-track {
                 width: 5px;
                 border-radius: 999px;
@@ -2556,9 +2562,19 @@ jobs:
         run: |
           ./node_modules/.bin/cap sync android
           cat << 'INIT_EOF' > /tmp/maven-mirror.gradle
-          allprojects {
-              buildscript { repositories { maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") } maven { url = uri("https://repo1.maven.org/maven2/") } google() mavenCentral() } }
-              repositories { maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") } maven { url = uri("https://repo1.maven.org/maven2/") } google() mavenCentral() }
+          gradle.projectsLoaded {
+              rootProject.allprojects {
+                  buildscript {
+                      repositories {
+                          google()
+                          mavenCentral()
+                      }
+                  }
+                  repositories {
+                      google()
+                      mavenCentral()
+                  }
+              }
           }
           INIT_EOF
           cd android
@@ -2570,4 +2586,3 @@ jobs:
         with:
           name: bihar-fm-studio-host-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
