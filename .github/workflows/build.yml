@@ -1,4 +1,4 @@
-name: Build Vidofy APK
+name: Build Bihar FM Studio APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-vidofy-apk:
+  build-android-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,7 +28,7 @@ jobs:
         uses: android-actions/setup-android@v4
         continue-on-error: true
 
-      - name: Verify Android SDK & Accept Licenses
+      - name: Verify Preinstalled Android SDK & Accept Licenses
         run: |
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
           export ANDROID_HOME="$ANDROID_SDK_ROOT"
@@ -56,7 +56,7 @@ jobs:
           fi
 
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
-            "$CAP_BIN" init "Vidofy" "com.vidofy.app" --web-dir="dist"
+            "$CAP_BIN" init "Bihar FM Studio" "com.biharfm.studio" --web-dir="dist"
           fi
 
           if [ ! -d android ]; then
@@ -65,35 +65,42 @@ jobs:
 
           mkdir -p dist
           if [ ! -f dist/index.html ]; then
-            printf '<!doctype html><html><body>Vidofy</body></html>\n' > dist/index.html
+            printf '<!doctype html><html><body>Bihar FM Studio</body></html>\n' > dist/index.html
           fi
 
-      - name: Write Vidofy HTML (Clean Header + Search + Curved Footer + PiP)
+      - name: Write Bihar FM Host HTML (FullScreen + Red Studio UI + Side YT + MediaSession Auto-Resume)
         run: |
           mkdir -p dist
           cat << 'EOF' > dist/index.html
           <!doctype html>
           <html lang="en">
           <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
-            <title>Vidofy</title>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+            <title>Bihar FM Studio</title>
             <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
             <style>
               :root {
-                --bg: #07070a;
-                --panel: #0e0e14;
-                --card: #14141d;
-                --card-hover: #1b1b27;
-                --border: #252536;
+                --bg: #09090c;
+                --panel: #111116;
+                --card: #15151c;
+                --card-hover: #1b1b24;
+                --border: #252530;
                 --accent: #ff2b2b;
-                --accent-soft: rgba(255, 43, 43, 0.16);
-                --text: #f4f4fa;
-                --muted: #9e9eb2;
-                --footer-h: 74px;
+                --accent-soft: rgba(255, 43, 43, 0.14);
+                --text: #f3f3f7;
+                --muted: #a4a4b2;
+                --green: #00e676;
+                --red: #ff3b3b;
               }
 
-              * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+              * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+                user-select: none;
+                -webkit-user-drag: none;
+              }
 
               html, body {
                 height: 100dvh;
@@ -101,674 +108,2301 @@ jobs:
                 overflow: hidden;
                 background: var(--bg);
                 color: var(--text);
-                font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+                font-family: "Poppins", sans-serif;
+                touch-action: manipulation;
               }
 
               header {
                 position: fixed;
-                top: 0; left: 0; right: 0;
-                height: 54px;
-                background: rgba(14, 14, 20, 0.94);
-                backdrop-filter: blur(14px);
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 56px;
+                background: var(--panel);
                 border-bottom: 1px solid var(--border);
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0 14px;
-                z-index: 30;
+                padding: 0 12px;
+                z-index: 20;
+                box-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+                letter-spacing: 0.4px;
               }
 
-              .brand-title {
-                display: inline-flex; align-items: center; gap: 8px;
-                font-weight: 900; font-size: 1.16rem; letter-spacing: 0.2px;
-              }
-              .brand-badge {
-                width: 28px; height: 28px; border-radius: 9px;
-                background: linear-gradient(135deg, #ff2b2b, #b80f0f);
-                display: inline-flex; align-items: center; justify-content: center;
-                box-shadow: 0 0 14px rgba(255, 43, 43, 0.42);
-                font-size: 0.8rem; color: #fff;
+              .brand-wrap {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                line-height: 1.08;
+                min-width: 0;
               }
 
-              .header-actions { display: flex; align-items: center; gap: 8px; }
-              .pill-btn {
-                height: 32px; padding: 0 11px; border-radius: 999px;
-                border: 1px solid var(--border); background: var(--card);
-                color: var(--text); font-size: 0.74rem; font-weight: 700;
-                display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+              .brand-logo {
+                display: inline-flex;
+                align-items: baseline;
+                gap: 5px;
+                color: #ffffff;
+                font-weight: 700;
+                font-size: 1.02rem;
+                white-space: nowrap;
               }
-              .pill-btn.active { border-color: var(--accent); background: var(--accent-soft); color: #ff7373; }
 
-              .search-wrap {
+              .brand-cap {
+                color: var(--accent);
+                font-size: 1.22rem;
+                font-weight: 900;
+                line-height: 1;
+                display: inline-block;
+              }
+
+              .brand-dev {
+                margin-top: 2px;
+                font-size: 0.62rem;
+                font-weight: 500;
+                letter-spacing: 0.45px;
+                color: rgba(255, 255, 255, 0.25);
+                white-space: nowrap;
+              }
+
+              .header-right {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 0.74rem;
+                font-weight: 600;
+                flex-shrink: 0;
+              }
+
+              #quality {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid var(--border);
+                color: #f1f1f6;
+                padding: 4px 7px;
+                border-radius: 7px;
+                text-align: center;
+                white-space: nowrap;
+              }
+
+              #quality i {
+                color: var(--accent);
+                font-size: 0.72rem;
+              }
+
+              #listeners {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                background: rgba(0, 230, 118, 0.08);
+                border: 1px solid rgba(0, 230, 118, 0.22);
+                color: #e8f8ef;
+                padding: 4px 7px;
+                border-radius: 7px;
+                white-space: nowrap;
+              }
+
+              #listeners i {
+                color: var(--green);
+                font-size: 0.7rem;
+              }
+
+              #debugBtn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                background: #171720;
+                border: 1px solid #2d2d3a;
+                color: #d6d6e4;
+                padding: 4px 7px;
+                border-radius: 7px;
+                font-size: 0.7rem;
+                font-weight: 700;
+                cursor: pointer;
+                white-space: nowrap;
+                transition: background 0.18s ease, border-color 0.18s ease;
+              }
+
+              #debugBtn.active {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              #statusDot {
+                width: 11px;
+                height: 11px;
+                border-radius: 50%;
+                background: var(--red);
+                box-shadow: 0 0 8px rgba(255, 59, 59, 0.7);
+                position: relative;
+                flex-shrink: 0;
+              }
+
+              #statusDot.loading::after {
+                content: "";
+                position: absolute;
+                top: -5px;
+                left: -5px;
+                width: 21px;
+                height: 21px;
+                border: 2px solid rgba(255, 255, 255, 0.15);
+                border-top-color: var(--accent);
+                border-radius: 50%;
+                animation: spin 1s linear infinite;
+              }
+
+              @keyframes spin {
+                100% { transform: rotate(360deg); }
+              }
+
+              .host-mute-bar {
                 position: fixed;
-                top: 54px; left: 0; right: 0;
-                height: 54px;
-                background: rgba(10, 10, 15, 0.95);
-                backdrop-filter: blur(12px);
+                top: 56px;
+                left: 86px;
+                right: 0;
+                min-height: 44px;
+                background: #101015;
                 border-bottom: 1px solid var(--border);
-                padding: 8px 12px;
-                display: flex; align-items: center; gap: 8px;
-                z-index: 25;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 5px 10px;
+                gap: 6px;
+                z-index: 16;
+                flex-wrap: wrap;
+              }
+
+              .mode-radios {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                flex-shrink: 0;
+                min-width: 0;
+              }
+
+              .online-radio-wrap {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                cursor: pointer;
+                padding: 4px 8px;
+                border-radius: 8px;
+                background: #16161e;
+                border: 1px solid #282834;
+                flex-shrink: 0;
+                transition: border-color 0.18s ease, background 0.18s ease;
+              }
+
+              .online-radio-wrap input[type="radio"] {
+                position: absolute;
+                opacity: 0;
+                pointer-events: none;
+              }
+
+              .radio-dot {
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                border: 2px solid #8c8c9c;
+                background: transparent;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.18s ease;
+                flex-shrink: 0;
+              }
+
+              .radio-dot::after {
+                content: "";
+                width: 5px;
+                height: 5px;
+                border-radius: 50%;
+                background: #fff;
+                opacity: 0;
+                transform: scale(0.4);
+                transition: all 0.18s ease;
+              }
+
+              .online-radio-wrap.active {
+                border-color: var(--accent);
+                background: var(--accent-soft);
+              }
+
+              .online-radio-wrap.active .radio-dot {
+                border-color: var(--accent);
+                background: var(--accent);
+              }
+
+              .online-radio-wrap.active .radio-dot::after {
+                opacity: 1;
+                transform: scale(1);
+              }
+
+              .online-radio-label {
+                font-size: 0.74rem;
+                font-weight: 700;
+                color: #d6d6e2;
+                letter-spacing: 0.2px;
+                white-space: nowrap;
+              }
+
+              .online-radio-wrap.active .online-radio-label {
+                color: #ff6b6b;
+              }
+
+              #allSongCount {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 4px 8px;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid var(--border);
+                color: #e4e4ee;
+                font-size: 0.7rem;
+                font-weight: 700;
+                white-space: nowrap;
+                flex-shrink: 0;
+              }
+
+              .host-top-actions {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+                flex-shrink: 0;
+                margin-left: auto;
+              }
+
+              #syncListenersBtn {
+                background: #171b22;
+                border: 1px solid #283340;
+                color: #9be2ff;
+                padding: 5px 9px;
+                border-radius: 8px;
+                font-size: 0.72rem;
+                font-weight: 600;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                cursor: pointer;
+                transition: 0.18s;
+                flex-shrink: 0;
+                white-space: nowrap;
+              }
+
+              #syncListenersBtn:active,
+              #syncListenersBtn.syncing {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              #hostMuteBtn {
+                background: #181820;
+                border: 1px solid #2b2b37;
+                color: #f1f1f7;
+                padding: 5px 9px;
+                border-radius: 8px;
+                font-size: 0.72rem;
+                font-weight: 600;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                cursor: pointer;
+                transition: 0.18s;
+                flex-shrink: 0;
+                white-space: nowrap;
+              }
+
+              #hostMuteBtn.muted {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              .search-bar {
+                position: fixed;
+                top: 100px;
+                left: 86px;
+                right: 0;
+                height: 46px;
+                background: #0d0d12;
+                border-bottom: 1px solid var(--border);
+                display: flex;
+                align-items: center;
+                padding: 0 10px;
+                z-index: 15;
               }
 
               .search-box {
-                flex: 1; height: 38px; border-radius: 999px;
-                background: var(--card); border: 1px solid var(--border);
-                display: flex; align-items: center; padding: 0 8px 0 14px; gap: 8px;
+                position: relative;
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 6px;
               }
-              .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,43,43,0.16); }
-              .search-box input {
-                flex: 1; min-width: 0; background: transparent; border: none; outline: none;
-                color: var(--text); font-size: 0.88rem;
+
+              #songSearchInput {
+                flex: 1;
+                min-width: 0;
+                height: 34px;
+                background: #15151d;
+                border: 1px solid #282834;
+                border-radius: 9px;
+                color: #f5f5fa;
+                font-family: inherit;
+                font-size: 0.84rem;
+                padding: 0 56px 0 12px;
+                outline: none;
+                user-select: text;
+                -webkit-user-select: text;
+                transition: border-color 0.18s ease, background 0.18s ease;
               }
-              .search-box input::placeholder { color: #7c7c92; }
-              .icon-clear {
-                display: none; width: 24px; height: 24px; border-radius: 50%;
-                border: none; background: rgba(255,255,255,0.08); color: var(--muted);
-                cursor: pointer; align-items: center; justify-content: center;
+
+              #songSearchInput::placeholder {
+                color: #7c7c8c;
               }
-              .icon-clear.show { display: inline-flex; }
-              .search-go {
-                height: 38px; padding: 0 14px; border-radius: 999px; border: none;
-                background: var(--accent); color: #fff; font-weight: 700; font-size: 0.8rem;
-                display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+
+              #songSearchInput:focus {
+                border-color: var(--accent);
+                background: #191923;
+              }
+
+              #clearSearchBtn {
+                position: absolute;
+                right: 42px;
+                width: 22px;
+                height: 22px;
+                border: none;
+                border-radius: 50%;
+                background: transparent;
+                color: #9e9eae;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                font-size: 0.8rem;
+              }
+
+              #clearSearchBtn.visible {
+                display: inline-flex;
+              }
+
+              #searchSubmitBtn {
+                height: 34px;
+                padding: 0 11px;
+                border: 1px solid #2c2c3a;
+                border-radius: 9px;
+                background: #1a1a24;
+                color: #f1f1f7;
+                font-size: 0.78rem;
+                font-weight: 700;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                cursor: pointer;
+                flex-shrink: 0;
+                transition: all 0.18s ease;
+              }
+
+              #searchSubmitBtn.online-ready {
+                border-color: rgba(255, 43, 43, 0.55);
+                color: #ff6b6b;
+                background: rgba(255, 43, 43, 0.1);
+              }
+
+              #searchSubmitBtn:active {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              .sidebar {
+                position: fixed;
+                top: 56px;
+                bottom: 66px;
+                left: 0;
+                width: 86px;
+                background: #121218;
+                border-right: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-evenly;
+                padding: 8px 0;
+                box-shadow: inset -1px 0 10px rgba(0, 0, 0, 0.75);
+                z-index: 15;
+              }
+
+              .sidebar button {
+                background: #1b1b23;
+                border: 1px solid #2a2a36;
+                color: var(--text);
+                width: 48px;
+                height: 48px;
+                border-radius: 14px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 16px;
+                cursor: pointer;
+                transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
+              }
+
+              .sidebar button:hover {
+                border-color: var(--accent);
+                background: #22191d;
+                color: #fff;
+              }
+
+              .sidebar button:active {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+                transform: scale(0.96);
+              }
+
+              #playPause {
+                border-radius: 50%;
+                border-color: rgba(255, 43, 43, 0.45);
+                background: #201619;
+              }
+
+              .sidebar input[type="range"] {
+                -webkit-appearance: none;
+                appearance: none;
+                writing-mode: vertical-lr;
+                direction: rtl;
+                height: 86px;
+                width: 24px;
+                background: transparent;
+                cursor: pointer;
+                outline: none;
+              }
+
+              .sidebar input[type="range"]::-webkit-slider-runnable-track {
+                width: 5px;
+                border-radius: 999px;
+                background: #2c2c38;
+              }
+
+              .sidebar input[type="range"]::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                appearance: none;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: var(--accent);
+                border: 2px solid #ffffff;
+                box-shadow: 0 0 8px rgba(255, 43, 43, 0.55), 0 2px 6px rgba(0, 0, 0, 0.7);
+                margin-left: -6.5px;
+                transition: transform 0.14s ease, box-shadow 0.14s ease;
+              }
+
+              .sidebar input[type="range"]:hover::-webkit-slider-thumb,
+              .sidebar input[type="range"]:active::-webkit-slider-thumb {
+                transform: scale(1.16);
+                box-shadow: 0 0 12px rgba(255, 43, 43, 0.8), 0 0 0 3px rgba(255, 43, 43, 0.22);
+              }
+
+              .sidebar input[type="range"]::-moz-range-track {
+                width: 5px;
+                border-radius: 999px;
+                background: #2c2c38;
+              }
+
+              .sidebar input[type="range"]::-moz-range-thumb {
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: var(--accent);
+                border: 2px solid #ffffff;
+                box-shadow: 0 0 8px rgba(255, 43, 43, 0.55);
+              }
+
+              .sidebar select {
+                background: #17171f;
+                border: 1px solid #2b2b38;
+                color: #e6e6f0;
+                font-weight: 600;
+                padding: 6px 4px;
+                border-radius: 8px;
+                width: 72px;
+                font-size: 0.74rem;
+                outline: none;
               }
 
               main {
-                position: fixed;
-                top: 108px; bottom: var(--footer-h); left: 0; right: 0;
-                overflow-y: auto; overflow-x: hidden;
-                padding: 12px 12px 24px;
-              }
-
-              #playerStage {
-                display: none;
+                position: absolute;
+                top: 146px;
+                bottom: 66px;
+                left: 86px;
+                right: 0;
+                overflow-y: auto;
+                overflow-x: hidden;
+                padding: 10px 12px 14px 12px;
+                display: flex;
                 flex-direction: column;
                 gap: 10px;
-                margin-bottom: 14px;
-                background: var(--panel);
-                border: 1px solid var(--border);
-                border-radius: 16px;
-                overflow: hidden;
-                box-shadow: 0 14px 34px rgba(0, 0, 0, 0.7);
+                scroll-behavior: smooth;
               }
-              #playerStage.open { display: flex; }
 
-              #playerStage.docked {
+              #ytHostMount {
+                width: 100%;
+                height: 185px;
+                border-radius: 12px;
+                overflow: hidden;
+                background: #060609;
+                border: 1px solid var(--border);
+                box-shadow: 0 8px 20px rgba(0, 0, 0, 0.7);
+                flex-shrink: 0;
+                display: none;
+                transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease, box-shadow 0.22s ease;
+              }
+
+              #ytHostMount.visible {
+                display: block;
+              }
+
+              #ytHostMount.side-docked {
                 position: fixed;
                 right: 12px;
-                bottom: calc(var(--footer-h) + 12px);
-                width: min(230px, 56vw);
-                margin-bottom: 0;
-                z-index: 28;
-                border-color: rgba(255, 43, 43, 0.55);
+                bottom: 78px;
+                width: 176px;
+                height: 102px;
+                border-radius: 11px;
+                border: 1px solid rgba(255, 43, 43, 0.55);
+                box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
+                z-index: 18;
               }
 
-              .player-frame {
-                position: relative;
+              #ytHostMount iframe {
                 width: 100%;
-                aspect-ratio: 16 / 9;
-                background: #000;
+                height: 100%;
+                border: 0;
+                display: block;
               }
-              #ytPlayerMount, #ytPlayerMount iframe, #fallbackVideo {
-                width: 100%; height: 100%; border: 0; display: block;
-              }
-              #fallbackVideo { display: none; object-fit: contain; }
 
-              .player-meta {
-                padding: 10px 12px 12px;
-                display: flex; flex-direction: column; gap: 8px;
+              #umpDebugPanel {
+                display: none;
+                flex-direction: column;
+                gap: 8px;
+                background: #0d0e14;
+                border: 1px solid #2b2b3a;
+                border-radius: 12px;
+                padding: 10px;
+                box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75);
+                flex-shrink: 0;
               }
-              .player-title { font-size: 0.94rem; font-weight: 800; line-height: 1.3; }
-              .player-sub { font-size: 0.74rem; color: var(--muted); }
-              #playerStage.docked .player-meta { padding: 6px 8px; gap: 4px; }
-              #playerStage.docked .player-title { font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-              #playerStage.docked .player-sub { display: none; }
 
-              .player-controls {
-                display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+              #umpDebugPanel.visible {
+                display: flex;
               }
-              .ctrl-btn {
-                height: 32px; padding: 0 10px; border-radius: 10px;
-                border: 1px solid var(--border); background: var(--card);
-                color: var(--text); font-size: 0.74rem; font-weight: 700;
-                display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-              }
-              .ctrl-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-              .chips {
-                display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px;
-                scrollbar-width: none;
+              .debug-top-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                flex-wrap: wrap;
               }
-              .chips::-webkit-scrollbar { display: none; }
-              .chip {
-                flex-shrink: 0; padding: 6px 12px; border-radius: 999px;
-                background: var(--card); border: 1px solid var(--border);
-                color: var(--muted); font-size: 0.76rem; font-weight: 700; cursor: pointer;
-              }
-              .chip.active { background: var(--text); color: #09090d; border-color: var(--text); }
 
-              .feed-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+              .debug-title {
+                font-size: 0.78rem;
+                font-weight: 700;
+                color: #e6e6f2;
+              }
+
+              .debug-actions {
+                display: inline-flex;
+                gap: 6px;
+              }
+
+              .debug-mini-btn {
+                background: #181822;
+                border: 1px solid #2e2e3d;
+                color: #e6e6f2;
+                padding: 3px 8px;
+                border-radius: 6px;
+                font-size: 0.68rem;
+                font-weight: 600;
+                cursor: pointer;
+              }
+
+              .debug-meta-box {
+                background: #12131c;
+                border: 1px solid #232433;
+                border-radius: 8px;
+                padding: 7px 9px;
+                font-family: monospace;
+                font-size: 0.69rem;
+                line-height: 1.4;
+                color: #b8c2d6;
+                user-select: text;
+                -webkit-user-select: text;
+              }
+
+              .debug-logs {
+                max-height: 170px;
+                overflow-y: auto;
+                background: #08090d;
+                border: 1px solid #1e1f2c;
+                border-radius: 8px;
+                padding: 7px 8px;
+                font-family: monospace;
+                font-size: 0.67rem;
+                line-height: 1.38;
+                color: #d6d9ea;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                user-select: text;
+                -webkit-user-select: text;
+              }
+
+              .debug-log-item {
+                border-bottom: 1px dashed #1a1b26;
+                padding-bottom: 3px;
+                word-break: break-all;
+              }
+
+              .empty-msg {
+                margin: auto;
+                text-align: center;
+                color: #8b8b9c;
+                font-size: 0.9rem;
+                padding: 20px;
+                line-height: 1.5;
+              }
+
+              .song {
+                display: flex;
+                align-items: center;
                 gap: 14px;
-              }
-
-              .video-card {
                 background: var(--card);
                 border: 1px solid var(--border);
-                border-radius: 14px;
+                padding: 10px 12px;
+                border-radius: 12px;
+                transition: background 0.16s ease, border-color 0.16s ease;
                 overflow: hidden;
                 cursor: pointer;
-                transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+                min-height: 82px;
               }
-              .video-card:hover { transform: translateY(-2px); border-color: #3a3a52; background: var(--card-hover); }
-              .video-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255,43,43,0.45); }
 
-              .thumb-wrap {
-                position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0c0c12;
+              .song:hover {
+                background: var(--card-hover);
+                border-color: #343444;
+              }
+
+              .cover {
+                width: 62px;
+                height: 62px;
+                aspect-ratio: 1 / 1;
+                border-radius: 10px;
+                background: #1d1d26 center/cover no-repeat;
+                border: 1px solid #2b2b38;
+                flex-shrink: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #7d7d8e;
+                font-size: 21px;
                 overflow: hidden;
               }
-              .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-              .rec-tag {
-                position: absolute; left: 8px; bottom: 8px;
-                padding: 2px 7px; border-radius: 6px;
-                background: rgba(0,0,0,0.78); border: 1px solid rgba(255,255,255,0.14);
-                font-size: 0.64rem; font-weight: 700; color: #ff8080;
-              }
 
-              .card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
-              .card-title {
-                font-size: 0.88rem; font-weight: 700; line-height: 1.32;
-                display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-              }
-              .card-meta { font-size: 0.74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-              .skeleton-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-              .shimmer {
-                background: linear-gradient(90deg, #15151e 25%, #232332 50%, #15151e 75%);
-                background-size: 200% 100%;
-                animation: shimmer 1.25s infinite linear;
-              }
-              .sk-thumb { width: 100%; aspect-ratio: 16 / 9; }
-              .sk-line { height: 12px; border-radius: 6px; margin: 10px 12px 0; }
-              .sk-line.short { width: 58%; margin-bottom: 12px; }
-              @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-              .empty-state {
-                grid-column: 1 / -1; text-align: center; padding: 36px 16px; color: var(--muted); font-size: 0.88rem;
-              }
-
-              footer.curved-nav {
-                position: fixed;
-                left: 0; right: 0; bottom: 0;
-                height: var(--footer-h);
-                z-index: 35;
-                pointer-events: none;
-              }
-              .curve-svg {
-                position: absolute; inset: 0; width: 100%; height: 100%;
-                filter: drop-shadow(0 -6px 18px rgba(0, 0, 0, 0.75));
-              }
-              .curve-bg { fill: #0e0e15; stroke: var(--border); stroke-width: 1.2; }
-              .curve-glow { fill: none; stroke: rgba(255, 43, 43, 0.35); stroke-width: 1.2; }
-
-              .nav-controls {
-                position: relative;
+              .cover img {
+                width: 100%;
                 height: 100%;
-                padding: 10px 14px 8px;
+                object-fit: cover;
+                image-rendering: auto;
+                display: block;
+              }
+
+              .meta {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4px;
+              }
+
+              .title {
+                font-weight: 700;
+                font-size: 0.98rem;
+                color: #f5f5fa;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+
+              .artist {
+                font-size: 0.84rem;
+                color: var(--muted);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+
+              .live-badge {
+                background: var(--accent);
+                color: #fff;
+                padding: 5px 9px;
+                border-radius: 7px;
+                font-size: 0.72rem;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                animation: badgePulse 1.2s infinite;
+                flex-shrink: 0;
+              }
+
+              @keyframes badgePulse {
+                0%, 100% { opacity: 1 }
+                50% { opacity: 0.5 }
+              }
+
+              .song.active {
+                border-left: 4px solid var(--accent);
+                border-color: rgba(255, 43, 43, 0.55);
+                background: #191316;
+              }
+
+              footer {
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                width: 100%;
+                height: 66px;
+                background: var(--panel);
+                border-top: 1px solid var(--border);
                 display: flex;
                 align-items: center;
                 justify-content: space-around;
-                pointer-events: auto;
+                z-index: 20;
+                box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.75);
               }
-              .nav-btn {
-                background: transparent; border: none; color: var(--muted);
-                display: flex; flex-direction: column; align-items: center; gap: 3px;
-                font-size: 0.65rem; font-weight: 700; cursor: pointer;
-                padding: 6px 10px; border-radius: 14px;
-                transition: color 0.16s ease, transform 0.16s ease;
-              }
-              .nav-btn i { font-size: 1.06rem; }
-              .nav-btn.active { color: #ff5959; transform: translateY(-2px); }
 
-              .center-fab {
-                width: 50px; height: 50px; border-radius: 50%;
-                border: 2px solid rgba(255, 255, 255, 0.14);
-                background: linear-gradient(145deg, #ff3838, #c41212);
-                color: #fff; font-size: 1.12rem;
-                display: inline-flex; align-items: center; justify-content: center;
-                box-shadow: 0 6px 20px rgba(255, 43, 43, 0.55);
-                cursor: pointer; transform: translateY(-6px);
+              .icon-btn {
+                background: #191921;
+                border: 1px solid #292935;
+                width: 48px;
+                height: 48px;
+                border-radius: 14px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--text);
+                cursor: pointer;
+                font-size: 17px;
+                transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+              }
+
+              .icon-btn:hover {
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              .icon-btn:active {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+              }
+
+              .live-btn {
+                background: #2b2b35;
+                border: 1.5px solid #3c3c4a;
+                width: 70px;
+                height: 70px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #fff;
+                font-size: 20px;
+                position: relative;
+                cursor: pointer;
+                transition: background 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+              }
+
+              .live-btn.active {
+                background: var(--accent);
+                border-color: #ff6666;
+                box-shadow: 0 0 18px rgba(255, 43, 43, 0.65);
+              }
+
+              .live-btn.active::before {
+                content: "";
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                border-radius: 50%;
+                background: rgba(255, 43, 43, 0.32);
+                animation: ripple 1.6s infinite;
+              }
+
+              @keyframes ripple {
+                0% { transform: scale(1); opacity: 1 }
+                100% { transform: scale(1.9); opacity: 0 }
+              }
+
+              body.pip-active header,
+              body.pip-active .host-mute-bar,
+              body.pip-active .search-bar,
+              body.pip-active .sidebar,
+              body.pip-active footer,
+              body.pip-active #umpDebugPanel,
+              body.pip-active #listItemsWrap {
+                display: none !important;
+              }
+
+              body.pip-active main {
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: hidden !important;
+              }
+
+              body.pip-active #ytHostMount,
+              body.pip-active #ytHostMount.side-docked {
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
+                border-radius: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+                display: block !important;
+              }
+
+              ::-webkit-scrollbar {
+                width: 6px;
+              }
+              ::-webkit-scrollbar-thumb {
+                background: #2c2c38;
+                border-radius: 10px;
+              }
+
+              @media (max-width: 600px) {
+                header { padding: 0 7px; }
+                .brand-logo { font-size: 0.86rem; gap: 3px; }
+                .brand-cap { font-size: 1.04rem; }
+                .brand-dev { font-size: 0.54rem; }
+                .header-right { gap: 4px; font-size: 0.66rem; }
+                #quality { padding: 3px 5px; gap: 3px; }
+                #listeners { padding: 3px 5px; gap: 3px; }
+                #debugBtn { padding: 3px 5px; font-size: 0.64rem; }
+                .sidebar { width: 70px; }
+                .host-mute-bar { left: 70px; padding: 4px 6px; gap: 4px; }
+                .online-radio-wrap { padding: 3px 5px; gap: 3px; }
+                .online-radio-label { font-size: 0.66rem; }
+                #allSongCount { padding: 3px 6px; font-size: 0.65rem; }
+                #syncListenersBtn, #hostMuteBtn { padding: 4px 6px; font-size: 0.66rem; }
+                .search-bar { left: 70px; }
+                main { left: 70px; }
+                .cover { width: 58px; height: 58px; }
+                .live-btn { width: 66px; height: 66px; }
+                .sidebar button { width: 44px; height: 44px; border-radius: 13px; }
+                #playPause { border-radius: 50%; }
+                #ytHostMount.side-docked { right: 10px; bottom: 76px; width: 154px; height: 90px; }
               }
             </style>
           </head>
           <body>
             <header>
-              <div class="brand-title">
-                <span class="brand-badge"><i class="fa-solid fa-play"></i></span>
-                <span>Vidofy</span>
+              <div class="brand-wrap">
+                <div class="brand-logo" aria-label="Bihar FM Studio">
+                  <span><span class="brand-cap">B</span>ihar</span>
+                  <span><span class="brand-cap">F</span>M</span>
+                  <span>Studio</span>
+                </div>
+                <div class="brand-dev">Dev Vivek Masona</div>
               </div>
-              <div class="header-actions">
-                <button id="pipBtn" class="pill-btn" type="button" title="Picture in Picture">
-                  <i class="fa-regular fa-clone"></i><span>PiP</span>
-                </button>
+              <div class="header-right">
+                <div id="quality"><i class="fa-solid fa-wave-square"></i><span id="qualityText">128k</span></div>
+                <div id="listeners"><i class="fa-solid fa-headphones"></i><span id="listenersCount">0</span></div>
+                <button id="debugBtn" type="button" title="Show UMP & Request Debug Logs"><i class="fa-solid fa-bug"></i><span>Debug</span></button>
+                <div id="statusDot"></div>
               </div>
             </header>
 
-            <div class="search-wrap">
-              <div class="search-box">
-                <i class="fa-solid fa-magnifying-glass" style="color:#7c7c92;font-size:0.84rem;"></i>
-                <input id="searchInput" type="search" placeholder="Search videos, artists, songs..." autocomplete="off" />
-                <button id="clearBtn" class="icon-clear" type="button" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+            <div class="host-mute-bar">
+              <div class="mode-radios">
+                <label id="onlineRadioWrap" class="online-radio-wrap" title="Toggle Online Song Search">
+                  <input id="onlineRadioBtn" type="radio" name="searchMode" value="online" />
+                  <span class="radio-dot"></span>
+                  <span class="online-radio-label">Online</span>
+                </label>
+                <label id="ytRadioWrap" class="online-radio-wrap" title="Host-Only YouTube Player & PiP">
+                  <input id="ytRadioBtn" type="radio" name="searchMode" value="yt" />
+                  <span class="radio-dot"></span>
+                  <span class="online-radio-label">YT</span>
+                </label>
+                <span id="allSongCount" title="Total Scanned Local Songs">All: 0</span>
               </div>
-              <button id="searchBtn" class="search-go" type="button"><i class="fa-solid fa-bolt"></i><span>Search</span></button>
+              <div class="host-top-actions">
+                <button id="syncListenersBtn" type="button" title="Connect & Sync All Online Listeners">
+                  <i class="fa-solid fa-arrows-rotate"></i>
+                  <span>Sync</span>
+                </button>
+                <button id="hostMuteBtn" type="button" title="Mute/Unmute Host Speaker Only">
+                  <i class="fa-solid fa-volume-high"></i>
+                  <span>Host Mute</span>
+                </button>
+              </div>
             </div>
 
-            <main id="scrollArea">
-              <section id="playerStage" aria-label="Vidofy Player">
-                <div class="player-frame">
-                  <div id="ytPlayerMount"></div>
-                  <video id="fallbackVideo" controls playsinline></video>
-                </div>
-                <div class="player-meta">
-                  <div id="playerTitle" class="player-title">Select a video</div>
-                  <div id="playerChannel" class="player-sub">Vidofy Stream</div>
-                  <div class="player-controls">
-                    <button id="dockBtn" class="ctrl-btn" type="button"><i class="fa-solid fa-down-left-and-up-right-to-center"></i><span>Mini</span></button>
-                    <button id="stagePipBtn" class="ctrl-btn primary" type="button"><i class="fa-regular fa-clone"></i><span>PiP Mode</span></button>
-                    <button id="closePlayerBtn" class="ctrl-btn" type="button"><i class="fa-solid fa-xmark"></i><span>Close</span></button>
+            <div class="search-bar">
+              <div class="search-box">
+                <input
+                  id="songSearchInput"
+                  type="search"
+                  placeholder="Search song, artist, album..."
+                  autocomplete="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                />
+                <button id="clearSearchBtn" type="button" title="Clear search">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+                <button id="searchSubmitBtn" type="button" title="Search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar">
+              <button id="prevBtn" title="Previous"><i class="fa-solid fa-backward"></i></button>
+              <button id="playPause" title="Play/Pause"><i class="fa-solid fa-play"></i></button>
+              <button id="nextBtn" title="Next"><i class="fa-solid fa-forward"></i></button>
+              <input id="seek" type="range" min="0" max="100" value="0" title="Seek" />
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" title="Stream Volume" />
+              <input id="speed" type="range" min="0.5" max="2" step="0.1" value="1" title="Speed" />
+              <select id="qualitySel" title="Audio Quality">
+                <option value="64000">Standard</option>
+                <option value="128000" selected>HD 128k</option>
+                <option value="192000">Studio 192k</option>
+              </select>
+            </div>
+
+            <main id="playlist">
+              <div id="ytHostMount"><div id="ytPlayerContainer"></div></div>
+              <div id="umpDebugPanel">
+                <div class="debug-top-row">
+                  <span class="debug-title">YT UMP &amp; Request Inspector</span>
+                  <div class="debug-actions">
+                    <button id="inspectUmpBtn" class="debug-mini-btn" type="button">Scan Perf/UMP</button>
+                    <button id="copyDebugBtn" class="debug-mini-btn" type="button">Copy</button>
+                    <button id="clearDebugBtn" class="debug-mini-btn" type="button">Clear</button>
                   </div>
                 </div>
-              </section>
-
-              <div id="chipsRow" class="chips">
-                <button class="chip active" data-q="trending official music video">Recommended</button>
-                <button class="chip" data-q="bhojpuri hits official video">Bhojpuri</button>
-                <button class="chip" data-q="hindi bollywood songs official">Hindi</button>
-                <button class="chip" data-q="lofi chill beats">Lofi</button>
-                <button class="chip" data-q="tech review">Tech</button>
+                <div id="umpSummaryBox" class="debug-meta-box">
+                  MIME: application/vnd.yt-ump (YouTube SABR chunk stream) | Mode: offline | YT ID: none
+                </div>
+                <div id="debugLogsList" class="debug-logs">
+                  <div class="debug-log-item">Debug ready. Open YT or Online search to see requests.</div>
+                </div>
               </div>
-
-              <div id="feedGrid" class="feed-grid"></div>
+              <div id="listItemsWrap" style="display:flex;flex-direction:column;gap:10px;">
+                <div class="empty-msg">Loading local songs...</div>
+              </div>
             </main>
 
-            <footer class="curved-nav">
-              <svg class="curve-svg" viewBox="0 0 400 74" preserveAspectRatio="none" aria-hidden="true">
-                <path id="navCurvePath" class="curve-bg" d="M0,22 Q200,-12 400,22 L400,74 L0,74 Z" />
-                <path class="curve-glow" d="M0,22 Q200,-12 400,22" />
-              </svg>
-              <div class="nav-controls">
-                <button id="navHome" class="nav-btn active" type="button">
-                  <i class="fa-solid fa-house"></i><span>Home</span>
-                </button>
-                <button id="navRecommended" class="nav-btn" type="button">
-                  <i class="fa-solid fa-fire"></i><span>For You</span>
-                </button>
-                <button id="centerPlayFab" class="center-fab" type="button" title="Toggle Play/Pause">
-                  <i id="fabIcon" class="fa-solid fa-play"></i>
-                </button>
-                <button id="navSaved" class="nav-btn" type="button">
-                  <i class="fa-solid fa-clock-rotate-left"></i><span>History</span>
-                </button>
-                <button id="navDock" class="nav-btn" type="button">
-                  <i class="fa-solid fa-up-right-from-square"></i><span>Dock</span>
-                </button>
-              </div>
+            <footer>
+              <button id="rescanBtn" class="icon-btn" title="Local Songs & Rescan"><i class="fa-solid fa-folder-open"></i></button>
+              <button id="goLive" class="live-btn" title="Go Live"><i class="fa-solid fa-broadcast-tower"></i></button>
+              <button id="micBtn" class="icon-btn" title="Mic"><i class="fa-solid fa-microphone"></i></button>
+              <button id="reconnectBtn" class="icon-btn" title="Reconnect"><i class="fa-solid fa-rotate-right"></i></button>
             </footer>
 
+            <audio id="player" crossorigin="anonymous" preload="auto"></audio>
+
             <script>
-              const VIDO_API_BASE = "https://self-lac.vercel.app/v3-api";
-              const CACHE_KEY = "vidofy_feed_cache_v1";
-              const HISTORY_KEY = "vidofy_history_v1";
-              const { PipControl } = window.Capacitor?.Plugins || {};
+              const WS_URL = "wss://fmconnector.onrender.com";
+              const SVN_API_BASE = "https://svn-vivekfy.vercel.app";
+              const YT_SEARCH_API_BASE = "https://self-lac.vercel.app/v3-api";
+              const MAX_ONLINE_SONGS = 100;
+              const CURRENT_YEAR = String(new Date().getFullYear());
+              const PREV_YEAR = String(new Date().getFullYear() - 1);
 
-              const searchInput = document.getElementById("searchInput");
-              const clearBtn = document.getElementById("clearBtn");
-              const searchBtn = document.getElementById("searchBtn");
-              const scrollArea = document.getElementById("scrollArea");
-              const feedGrid = document.getElementById("feedGrid");
-              const chipsRow = document.getElementById("chipsRow");
+              const { MusicScanner, LiveServiceControl, PipControl } = window.Capacitor?.Plugins || {};
 
-              const playerStage = document.getElementById("playerStage");
-              const playerTitle = document.getElementById("playerTitle");
-              const playerChannel = document.getElementById("playerChannel");
-              const fallbackVideo = document.getElementById("fallbackVideo");
-              const dockBtn = document.getElementById("dockBtn");
-              const pipBtn = document.getElementById("pipBtn");
-              const stagePipBtn = document.getElementById("stagePipBtn");
-              const closePlayerBtn = document.getElementById("closePlayerBtn");
-              const centerPlayFab = document.getElementById("centerPlayFab");
-              const fabIcon = document.getElementById("fabIcon");
+              const statusDot = document.getElementById("statusDot");
+              const qualityText = document.getElementById("qualityText");
+              const listenersCountEl = document.getElementById("listenersCount");
+              const allSongCountEl = document.getElementById("allSongCount");
+              const debugBtn = document.getElementById("debugBtn");
+              const umpDebugPanel = document.getElementById("umpDebugPanel");
+              const umpSummaryBox = document.getElementById("umpSummaryBox");
+              const debugLogsList = document.getElementById("debugLogsList");
+              const inspectUmpBtn = document.getElementById("inspectUmpBtn");
+              const copyDebugBtn = document.getElementById("copyDebugBtn");
+              const clearDebugBtn = document.getElementById("clearDebugBtn");
+              const qualitySel = document.getElementById("qualitySel");
+              const onlineRadioWrap = document.getElementById("onlineRadioWrap");
+              const onlineRadioBtn = document.getElementById("onlineRadioBtn");
+              const ytRadioWrap = document.getElementById("ytRadioWrap");
+              const ytRadioBtn = document.getElementById("ytRadioBtn");
+              const syncListenersBtn = document.getElementById("syncListenersBtn");
+              const hostMuteBtn = document.getElementById("hostMuteBtn");
+              const songSearchInput = document.getElementById("songSearchInput");
+              const clearSearchBtn = document.getElementById("clearSearchBtn");
+              const searchSubmitBtn = document.getElementById("searchSubmitBtn");
+              const rescanBtn = document.getElementById("rescanBtn");
+              const playlistEl = document.getElementById("playlist");
+              const listItemsWrap = document.getElementById("listItemsWrap");
+              const ytHostMount = document.getElementById("ytHostMount");
+              const prevBtn = document.getElementById("prevBtn");
+              const playPauseBtn = document.getElementById("playPause");
+              const nextBtn = document.getElementById("nextBtn");
+              const seek = document.getElementById("seek");
+              const volume = document.getElementById("volume");
+              const speed = document.getElementById("speed");
+              const goLiveBtn = document.getElementById("goLive");
+              const micBtn = document.getElementById("micBtn");
+              const reconnectBtn = document.getElementById("reconnectBtn");
+              const player = document.getElementById("player");
 
-              const navHome = document.getElementById("navHome");
-              const navRecommended = document.getElementById("navRecommended");
-              const navSaved = document.getElementById("navSaved");
-              const navDock = document.getElementById("navDock");
+              let ws = null;
+              let wsPingTimer = null;
+              let pcs = new Map();
+              let knownListeners = new Set();
+              let localTracksMeta = [];
+              let onlineTracksMeta = [];
+              let ytTracksMeta = [];
+              let tracksMeta = [];
+              let searchMode = "offline";
+              let currentIndex = -1;
+              let isLiveActive = false;
+              let hostMuted = false;
+              let streamVolume = 0.8;
+              let localStream = null;
+              let currentTrack = null;
+              let micStream = null;
+              let micEnabled = false;
+              let peerCount = 0;
+              let currentBitrate = parseInt(qualitySel.value, 10) || 128000;
 
-              let items = [];
-              let activeVideoId = "";
               let ytPlayer = null;
-              let ytReady = false;
-              let isPlaying = false;
-              let wasDockedBeforePip = false;
+              let ytCurrentVideoId = "";
+              let ytIsPlaying = false;
+              let ytBackgroundRetryTimers = [];
+              const debugEntries = [];
+
+              function clearYtBackgroundRetries() {
+                ytBackgroundRetryTimers.forEach((t) => clearTimeout(t));
+                ytBackgroundRetryTimers = [];
+              }
+
+              function syncMediaSessionForYt(title, artist, cover) {
+                if (!("mediaSession" in navigator)) return;
+                try {
+                  navigator.mediaSession.metadata = new MediaMetadata({
+                    title: title || "YouTube Audio",
+                    artist: artist || "Bihar FM Studio",
+                    album: "YT Background",
+                    artwork: cover
+                      ? [{ src: cover, sizes: "512x512", type: "image/jpeg" }]
+                      : []
+                  });
+                  navigator.mediaSession.playbackState = ytIsPlaying ? "playing" : "paused";
+
+                  const triggerYtPlay = () => {
+                    const vid = tracksMeta[currentIndex]?.videoId || ytCurrentVideoId;
+                    if (!vid) return;
+                    const p = ensureYtPlayer(vid);
+                    try {
+                      if (!hostMuted && p && typeof p.unMute === "function") p.unMute();
+                      if (p && typeof p.playVideo === "function") p.playVideo();
+                      ytIsPlaying = true;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                      navigator.mediaSession.playbackState = "playing";
+                      pushDebugLog("MEDIA SESSION", `play triggered for ${vid}`);
+                    } catch (e) {}
+                  };
+
+                  navigator.mediaSession.setActionHandler("play", triggerYtPlay);
+                  navigator.mediaSession.setActionHandler("pause", () => {
+                    try {
+                      if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+                      ytIsPlaying = false;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                      navigator.mediaSession.playbackState = "paused";
+                    } catch (e) {}
+                  });
+                  navigator.mediaSession.setActionHandler("previoustrack", () => prevBtn.click());
+                  navigator.mediaSession.setActionHandler("nexttrack", () => nextBtn.click());
+                } catch (e) {}
+              }
+
+              function scheduleYtScreenOffResume() {
+                if (!isHostYtActive() || !ytCurrentVideoId) return;
+                clearYtBackgroundRetries();
+                const delays = [200, 700, 1600, 3200];
+                delays.forEach((ms) => {
+                  const id = setTimeout(() => {
+                    if (!isHostYtActive() || !ytCurrentVideoId) return;
+                    const p = ensureYtPlayer(ytCurrentVideoId);
+                    try {
+                      const state = p && typeof p.getPlayerState === "function" ? p.getPlayerState() : -1;
+                      const YTState = window.YT?.PlayerState || {};
+                      if (state !== YTState.PLAYING && p && typeof p.playVideo === "function") {
+                        if (!hostMuted && typeof p.unMute === "function") p.unMute();
+                        p.playVideo();
+                        if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+                        pushDebugLog("YT BG RESUME", `Triggered playVideo at +${ms}ms (state=${state})`);
+                      }
+                    } catch (e) {}
+                  }, ms);
+                  ytBackgroundRetryTimers.push(id);
+                });
+              }
+
+              window.addEventListener("nativeMediaAction", (e) => {
+                const action = e?.detail?.action;
+                if (action === "play") {
+                  if (isHostYtActive()) {
+                    const p = ensureYtPlayer(tracksMeta[currentIndex]?.videoId || ytCurrentVideoId);
+                    try {
+                      if (!hostMuted && p && typeof p.unMute === "function") p.unMute();
+                      p?.playVideo?.();
+                      ytIsPlaying = true;
+                      playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    } catch (err) {}
+                  } else if (player.paused && player.src) {
+                    player.play().catch(() => {});
+                  }
+                } else if (action === "pause") {
+                  if (isHostYtActive()) {
+                    try { ytPlayer?.pauseVideo?.(); ytIsPlaying = false; playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; } catch (err) {}
+                  } else if (!player.paused) {
+                    player.pause();
+                  }
+                }
+              });
+
+              function syncYtSideDockOnScroll() {
+                if (!ytHostMount) return;
+                const shouldDock = ytHostMount.classList.contains("visible") && (playlistEl?.scrollTop || 0) > 45;
+                ytHostMount.classList.toggle("side-docked", !!shouldDock);
+              }
+
+              playlistEl?.addEventListener("scroll", syncYtSideDockOnScroll, { passive: true });
+
+              function formatTimeNow() {
+                const d = new Date();
+                return d.toTimeString().split(" ")[0] + "." + String(d.getMilliseconds()).padStart(3, "0");
+              }
+
+              function updateUmpSummary() {
+                if (!umpSummaryBox) return;
+                const playerState = ytPlayer && typeof ytPlayer.getPlayerState === "function"
+                  ? ytPlayer.getPlayerState()
+                  : "n/a";
+                umpSummaryBox.textContent =
+                  `Format: application/vnd.yt-ump (YouTube SABR chunk stream)\n` +
+                  `Mode: ${searchMode} | YT ID: ${ytCurrentVideoId || "none"} | YT State: ${playerState} | Playing: ${ytIsPlaying}`;
+              }
+
+              function pushDebugLog(category, detail) {
+                const line = `[${formatTimeNow()}] [${category}] ${detail}`;
+                debugEntries.unshift(line);
+                if (debugEntries.length > 80) debugEntries.pop();
+
+                if (!debugLogsList) return;
+                debugLogsList.innerHTML = debugEntries
+                  .map((entry) => `<div class="debug-log-item">${escapeHtml(entry)}</div>`)
+                  .join("");
+                updateUmpSummary();
+              }
+
+              (function installRequestLogger() {
+                const origFetch = window.fetch ? window.fetch.bind(window) : null;
+                if (origFetch) {
+                  window.fetch = async function (input, init = {}) {
+                    const url = typeof input === "string" ? input : (input?.url || "");
+                    const method = init?.method || (typeof input === "object" && input?.method) || "GET";
+                    const start = performance.now();
+                    pushDebugLog("FETCH ->", `${method} ${url}`);
+                    try {
+                      const res = await origFetch(input, init);
+                      const ms = Math.round(performance.now() - start);
+                      const ct = res.headers?.get("content-type") || "unknown";
+                      const isUmp = ct.toLowerCase().includes("ump");
+                      pushDebugLog(isUmp ? "UMP HIT <-" : "FETCH <-", `${res.status} (${ms}ms) ct="${ct}" ${url}`);
+                      return res;
+                    } catch (err) {
+                      const ms = Math.round(performance.now() - start);
+                      pushDebugLog("FETCH ERR", `${ms}ms ${url} -> ${err?.message || err}`);
+                      throw err;
+                    }
+                  };
+                }
+              })();
+
+              function scanPerformanceEntriesForUmp() {
+                try {
+                  const entries = performance.getEntriesByType("resource") || [];
+                  const matched = entries.filter((e) => {
+                    const n = String(e.name || "").toLowerCase();
+                    return n.includes("videoplayback") || n.includes("ump") || n.includes("googlevideo") || n.includes("youtube") || n.includes("v3-api");
+                  });
+                  if (!matched.length) {
+                    pushDebugLog("PERF SCAN", `Total resources: ${entries.length}. No videoplayback/UMP resource visible yet.`);
+                    return;
+                  }
+                  matched.slice(-6).forEach((e) => {
+                    const size = e.transferSize || e.encodedBodySize || 0;
+                    pushDebugLog("PERF RES", `${Math.round(e.duration)}ms | ${size}B | ${e.name}`);
+                  });
+                } catch (err) {
+                  pushDebugLog("PERF ERR", String(err?.message || err));
+                }
+              }
+
+              debugBtn?.addEventListener("click", () => {
+                const nextVisible = !umpDebugPanel.classList.contains("visible");
+                umpDebugPanel.classList.toggle("visible", nextVisible);
+                debugBtn.classList.toggle("active", nextVisible);
+                updateUmpSummary();
+                if (nextVisible) scanPerformanceEntriesForUmp();
+              });
+
+              inspectUmpBtn?.addEventListener("click", () => {
+                updateUmpSummary();
+                scanPerformanceEntriesForUmp();
+              });
+
+              copyDebugBtn?.addEventListener("click", () => {
+                const text = `${umpSummaryBox?.textContent || ""}\n\n${debugEntries.join("\n")}`;
+                navigator.clipboard?.writeText?.(text).then(() => pushDebugLog("DEBUG", "Copied logs.")).catch(() => {});
+              });
+
+              clearDebugBtn?.addEventListener("click", () => {
+                debugEntries.length = 0;
+                if (debugLogsList) debugLogsList.innerHTML = `<div class="debug-log-item">Logs cleared.</div>`;
+                updateUmpSummary();
+              });
+
+              let audioCtx = null;
+              let playerNode = null;
+              let musicGain = null;
+              let micGain = null;
+              let hostMonitorGain = null;
+              let streamDest = null;
+
+              function updateAllSongCountBadge() {
+                if (allSongCountEl) allSongCountEl.textContent = `All: ${localTracksMeta.length}`;
+              }
+
+              function isHostYtActive() {
+                return searchMode === "yt" || !!tracksMeta[currentIndex]?.isYouTube;
+              }
+
+              function clearYouTubePlayer() {
+                clearYtBackgroundRetries();
+                ytCurrentVideoId = "";
+                ytIsPlaying = false;
+                ytTracksMeta = [];
+                ytHostMount.classList.remove("visible", "side-docked");
+                document.body.classList.remove("pip-active");
+                notifyNativePipAvailability();
+                if (ytPlayer) {
+                  try { ytPlayer.stopVideo?.(); } catch (e) {}
+                  try { ytPlayer.destroy?.(); } catch (e) {}
+                  ytPlayer = null;
+                }
+                if (ytHostMount && !document.getElementById("ytPlayerContainer")) {
+                  ytHostMount.innerHTML = '<div id="ytPlayerContainer"></div>';
+                }
+              }
+
+              function notifyNativePipAvailability() {
+                const canPip = !!(isHostYtActive() && ytCurrentVideoId && ytIsPlaying);
+                PipControl?.setYtPipEligible?.({ eligible: canPip }).catch(() => {});
+              }
+
+              window.addEventListener("pipModeChanged", (e) => {
+                const inPip = !!(e?.detail && e.detail.inPip);
+                document.body.classList.toggle("pip-active", inPip);
+                if (inPip && ytPlayer?.playVideo) {
+                  try { ytPlayer.playVideo(); } catch (err) {}
+                }
+              });
 
               function decodeHtml(str = "") {
-                const txt = document.createElement("textarea");
-                txt.innerHTML = String(str);
-                return txt.value;
+                return String(str)
+                  .replace(/&quot;/g, '"').replace(/&#039;/g, "'")
+                  .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
               }
 
-              function escapeHtml(str = "") {
-                return String(str).replace(/[&<>"']/g, (m) => ({
-                  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-                }[m]));
+              function normalizeSongKey(title = "", artist = "") {
+                const cleanTitle = String(title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+                const cleanArtist = String(artist || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+                return `${cleanTitle}__${cleanArtist}`;
               }
 
-              function renderSkeletons(count = 6) {
-                feedGrid.innerHTML = Array.from({ length: count }, () => `
-                  <div class="skeleton-card">
-                    <div class="shimmer sk-thumb"></div>
-                    <div class="shimmer sk-line"></div>
-                    <div class="shimmer sk-line short"></div>
-                  </div>
-                `).join("");
-              }
-
-              function normalizeApiItems(rawList = [], query = "") {
-                const seen = new Set();
+              function dedupeTracks(list = []) {
+                const seenExact = new Set();
+                const seenTitle = new Set();
                 const out = [];
-                for (const raw of rawList) {
-                  const videoId = String(raw?.id?.videoId || raw?.videoId || raw?.id || "").trim();
-                  if (!videoId || seen.has(videoId)) continue;
-                  seen.add(videoId);
-                  const sn = raw?.snippet || {};
-                  const title = decodeHtml(sn?.title || raw?.title || "Untitled Video").trim();
-                  const channel = decodeHtml(sn?.channelTitle || raw?.channelTitle || raw?.author || "Vidofy").trim();
-                  const thumbs = sn?.thumbnails || {};
-                  const thumb = thumbs?.high?.url || thumbs?.medium?.url || thumbs?.default?.url || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
-                  out.push({ videoId, title, channel, thumb, query });
+                for (const item of list) {
+                  if (!item || !item.title || !item.url) continue;
+                  const exactKey = normalizeSongKey(item.title, item.artist);
+                  const titleOnlyKey = String(item.title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+                  if (seenExact.has(exactKey) || (titleOnlyKey && seenTitle.has(titleOnlyKey))) continue;
+                  seenExact.add(exactKey);
+                  if (titleOnlyKey) seenTitle.add(titleOnlyKey);
+                  out.push(item);
                 }
                 return out;
               }
 
-              async function fetchVideos(query = "trending official music video") {
-                const q = (query || "").trim() || "trending official music video";
-                renderSkeletons(6);
-
-                try {
-                  const res = await fetch(`${VIDO_API_BASE}?q=${encodeURIComponent(q)}`);
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                  const data = await res.json();
-                  const list = normalizeApiItems(data?.items || data?.results || data?.data || [], q);
-                  items = list;
-                  localStorage.setItem(CACHE_KEY, JSON.stringify({ q, items, ts: Date.now() }));
-                  renderFeed(items, "Recommended");
-                } catch (err) {
-                  const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-                  if (cached?.items?.length) {
-                    items = cached.items;
-                    renderFeed(items, "Cached");
-                  } else {
-                    feedGrid.innerHTML = `<div class="empty-state">API load nahi ho paayi. Thodi der baad dubara try karein.</div>`;
-                  }
-                }
-              }
-
-              function renderFeed(list, badgeLabel = "Recommended") {
-                if (!list.length) {
-                  feedGrid.innerHTML = `<div class="empty-state">Koi video nahi mila.</div>`;
-                  return;
-                }
-                feedGrid.innerHTML = list.map((v) => `
-                  <article class="video-card ${v.videoId === activeVideoId ? "active" : ""}" data-id="${escapeHtml(v.videoId)}">
-                    <div class="thumb-wrap">
-                      <img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" />
-                      <span class="rec-tag">${escapeHtml(badgeLabel)}</span>
-                    </div>
-                    <div class="card-body">
-                      <div class="card-title">${escapeHtml(v.title)}</div>
-                      <div class="card-meta">${escapeHtml(v.channel)}</div>
-                    </div>
-                  </article>
-                `).join("");
-
-                feedGrid.querySelectorAll(".video-card").forEach((card) => {
-                  card.addEventListener("click", () => {
-                    const vid = card.dataset.id;
-                    const found = items.find((x) => x.videoId === vid) || getHistory().find((x) => x.videoId === vid);
-                    if (found) openVideo(found);
-                  });
-                });
-              }
-
-              function getHistory() {
-                try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
-              }
-
-              function saveHistory(video) {
-                const list = [video, ...getHistory().filter((x) => x.videoId !== video.videoId)].slice(0, 30);
-                localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-              }
-
-              function loadYouTubeApi() {
-                if (window.YT?.Player || document.getElementById("yt-api-script")) return;
-                const s = document.createElement("script");
-                s.id = "yt-api-script";
-                s.src = "https://www.youtube.com/iframe_api";
-                document.head.appendChild(s);
+              function loadYouTubeIframeApi() {
+                if (window.YT && window.YT.Player) return;
+                if (document.getElementById("yt-iframe-api-script")) return;
+                const tag = document.createElement("script");
+                tag.id = "yt-iframe-api-script";
+                tag.src = "https://www.youtube.com/iframe_api";
+                document.head.appendChild(tag);
               }
 
               window.onYouTubeIframeAPIReady = function () {
-                ytReady = true;
-                if (activeVideoId) mountYtPlayer(activeVideoId);
+                if (ytCurrentVideoId && searchMode === "yt") {
+                  mountHostYtVideo(ytCurrentVideoId, ytIsPlaying, 0);
+                }
               };
 
-              function mountYtPlayer(videoId) {
-                if (!window.YT?.Player) return;
+              function ensureYtPlayer(videoId) {
+                loadYouTubeIframeApi();
+                if (!window.YT || !window.YT.Player) return null;
                 if (!ytPlayer) {
-                  ytPlayer = new window.YT.Player("ytPlayerMount", {
-                    videoId,
-                    playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+                  ytPlayer = new window.YT.Player("ytPlayerContainer", {
+                    width: "100%",
+                    height: "100%",
+                    videoId: videoId || "",
+                    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1 },
                     events: {
+                      onReady: (ev) => {
+                        try {
+                          ev.target.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
+                          if (hostMuted) ev.target.mute(); else ev.target.unMute();
+                          ev.target.setPlaybackRate(Number(speed.value) || 1);
+                          if (videoId && ytIsPlaying) ev.target.playVideo();
+                        } catch (e) {}
+                      },
                       onStateChange: (ev) => {
-                        const S = window.YT.PlayerState;
-                        isPlaying = ev.data === S.PLAYING;
-                        fabIcon.className = isPlaying ? "fa-solid fa-pause" : "fa-solid fa-play";
+                        const YTState = window.YT?.PlayerState || {};
+                        const meta = tracksMeta[currentIndex];
+                        if (ev.data === YTState.PLAYING) {
+                          ytIsPlaying = true;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                          syncMediaSessionForYt(meta?.title, meta?.artist, meta?.cover);
+                          notifyNativePipAvailability();
+                          setTimeout(scanPerformanceEntriesForUmp, 1200);
+                        } else if (ev.data === YTState.PAUSED) {
+                          ytIsPlaying = false;
+                          playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                          syncMediaSessionForYt(meta?.title, meta?.artist, meta?.cover);
+                          notifyNativePipAvailability();
+                          if (document.hidden || document.visibilityState === "hidden") {
+                            scheduleYtScreenOffResume();
+                          }
+                        } else if (ev.data === YTState.ENDED) {
+                          ytIsPlaying = false;
+                          notifyNativePipAvailability();
+                          if (searchMode === "yt" && ytTracksMeta.length) {
+                            playSong((currentIndex + 1) % ytTracksMeta.length);
+                          }
+                        }
                       }
                     }
                   });
-                } else {
-                  ytPlayer.loadVideoById(videoId);
+                }
+                return ytPlayer;
+              }
+
+              function mountHostYtVideo(videoId, shouldPlay = true, seekSec = 0) {
+                if (!videoId) return;
+                ytCurrentVideoId = videoId;
+                ytIsPlaying = !!shouldPlay;
+                ytHostMount.classList.add("visible");
+                syncYtSideDockOnScroll();
+                notifyNativePipAvailability();
+                loadYouTubeIframeApi();
+                const p = ensureYtPlayer(videoId);
+                if (p?.loadVideoById) {
+                  try {
+                    if (shouldPlay) p.loadVideoById({ videoId, startSeconds: seekSec || 0 });
+                    else p.cueVideoById({ videoId, startSeconds: seekSec || 0 });
+                    p.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100));
+                    if (hostMuted) p.mute(); else p.unMute();
+                    p.setPlaybackRate(Number(speed.value) || 1);
+                  } catch (e) {}
                 }
               }
 
-              function syncNativePipFlag() {
-                PipControl?.setPipEligible?.({ eligible: !!activeVideoId }).catch(() => {});
+              setInterval(() => {
+                if (!isHostYtActive() || !ytPlayer) return;
+                try {
+                  const cur = Number(ytPlayer.getCurrentTime?.()) || 0;
+                  const dur = Number(ytPlayer.getDuration?.()) || 0;
+                  if (dur > 0) seek.value = Math.max(0, Math.min(100, (cur / dur) * 100));
+                } catch (e) {}
+              }, 800);
+
+              function getBestImage(images) {
+                if (!Array.isArray(images) || !images.length) return "";
+                const preferred = images.find((im) => im?.quality === "500x500") || images[images.length - 1];
+                return typeof preferred === "string" ? preferred : preferred?.link || preferred?.url || "";
               }
 
-              function openVideo(video) {
-                activeVideoId = video.videoId;
-                saveHistory(video);
-                syncNativePipFlag();
-                playerStage.classList.add("open");
-                playerStage.classList.remove("docked");
-                playerTitle.textContent = video.title;
-                playerChannel.textContent = video.channel;
-                isPlaying = true;
-                fabIcon.className = "fa-solid fa-pause";
+              function getBestAudioUrl(downloadUrls) {
+                if (!Array.isArray(downloadUrls) || !downloadUrls.length) return "";
+                for (const q of ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"]) {
+                  const match = downloadUrls.find((item) => item?.quality === q && (item?.link || item?.url));
+                  if (match) return match.link || match.url;
+                }
+                const fallback = downloadUrls[downloadUrls.length - 1];
+                return typeof fallback === "string" ? fallback : fallback?.link || fallback?.url || "";
+              }
 
-                if ("mediaSession" in navigator) {
-                  navigator.mediaSession.metadata = new MediaMetadata({
-                    title: video.title,
-                    artist: video.channel,
-                    album: "Vidofy",
-                    artwork: [{ src: video.thumb, sizes: "512x512", type: "image/jpeg" }]
+              function extractSingersText(song) {
+                return decodeHtml([song?.primaryArtists, song?.featuredArtists, song?.singers, song?.artist].filter(Boolean).join(", "));
+              }
+
+              function mapOnlineResults(rawSongs = []) {
+                const out = [];
+                for (let i = 0; i < rawSongs.length && out.length < MAX_ONLINE_SONGS; i++) {
+                  const item = rawSongs[i];
+                  const title = decodeHtml(item?.name || item?.title || "").trim();
+                  const artist = extractSingersText(item) || "Bihar FM Artist";
+                  const album = decodeHtml(item?.album?.name || item?.album || "").trim();
+                  const url = getBestAudioUrl(item?.downloadUrl) || item?.url || item?.audioUrl || "";
+                  const cover = getBestImage(item?.image) || item?.cover || "";
+                  if (title && url) out.push({ id: String(item?.id || i), title, artist, album, cover, url });
+                }
+                return dedupeTracks(out).slice(0, MAX_ONLINE_SONGS);
+              }
+
+              async function fetchOnlineQueryOnce(fullQuery) {
+                const res = await fetch(`${SVN_API_BASE}/search/songs?query=${encodeURIComponent(fullQuery.trim())}&limit=${MAX_ONLINE_SONGS}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                return mapOnlineResults(data?.data?.results || data?.results || []);
+              }
+
+              function isUnwantedYtVideo(title = "", channel = "", rawQuery = "") {
+                const combined = `${title} ${channel}`.toLowerCase();
+                const q = rawQuery.toLowerCase();
+                return ["#shorts", "shorts", "whatsapp status", "status video", "status", "ringtone", "reel", "reels", "reaction", "review", "trailer", "teaser", "dj remix", "remix", "8d", "slowed", "reverb", "mashup", "karaoke", "instrumental"].some((t) => combined.includes(t) && !q.includes(t));
+              }
+
+              function scoreYtOriginalAndNew(item, rawQuery = "", isRecommended = false) {
+                const t = item.title.toLowerCase();
+                const c = item.artist.toLowerCase();
+                const q = rawQuery.toLowerCase().trim();
+                let score = isRecommended ? 8 : 20;
+                if (t.includes("official") || t.includes("original")) score += 30;
+                if (t.includes("video song") || t.includes("full song") || t.includes("song")) score += 16;
+                if (c.includes("official") || c.includes("music") || c.includes("records")) score += 14;
+                if (t.includes(CURRENT_YEAR) || c.includes(CURRENT_YEAR)) score += 28;
+                else if (t.includes(PREV_YEAR) || c.includes(PREV_YEAR)) score += 14;
+                if (q && t.includes(q)) score += 22;
+                return score;
+              }
+
+              function normalizeYtTitleForDedupe(title = "") {
+                return title.toLowerCase().replace(/\(.*?\)|\[.*?\]|\|.*$/g, "").replace(/\b(official|video|song|full|hd|4k|lyrics|audio|new|latest|2026|2025)\b/gi, " ").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+              }
+
+              function mapYtSearchResults(rawItems = [], rawQuery = "", isRecommended = false) {
+                const out = [];
+                for (const item of rawItems) {
+                  const videoId = String(item?.id?.videoId || item?.videoId || "").trim();
+                  const snippet = item?.snippet || {};
+                  const title = decodeHtml(snippet?.title || item?.title || "").trim();
+                  const channel = decodeHtml(snippet?.channelTitle || item?.channelTitle || "YouTube").trim();
+                  const thumbs = snippet?.thumbnails || {};
+                  const cover = thumbs?.high?.url || thumbs?.medium?.url || thumbs?.default?.url || (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
+                  if (!videoId || !title || isUnwantedYtVideo(title, channel, rawQuery)) continue;
+                  out.push({
+                    id: videoId, videoId, isYouTube: true, title,
+                    artist: isRecommended ? `${channel} • Recommended` : channel,
+                    album: isRecommended ? "Recommended" : "YouTube Original",
+                    cover, url: `https://www.youtube.com/watch?v=${videoId}`,
+                    _score: scoreYtOriginalAndNew({ title, artist: channel }, rawQuery, isRecommended)
                   });
                 }
-
-                loadYouTubeApi();
-                if (ytReady || window.YT?.Player) mountYtPlayer(video.videoId);
-                scrollArea.scrollTo({ top: 0, behavior: "smooth" });
-                renderFeed(items, "Recommended");
+                return out;
               }
 
-              async function triggerPip() {
-                if (PipControl?.enterPip) {
-                  wasDockedBeforePip = playerStage.classList.contains("docked");
-                  PipControl.enterPip().catch(() => {});
+              async function fetchYtSingleQuery(qText, isRecommended = false) {
+                const res = await fetch(`${YT_SEARCH_API_BASE}?q=${encodeURIComponent(qText.trim())}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                return mapYtSearchResults(data?.items || data?.results || [], qText, isRecommended);
+              }
+
+              async function fetchSmartYtResults(fullQuery) {
+                const clean = fullQuery.trim();
+                const primary = await Promise.all([clean, `${clean} official song ${CURRENT_YEAR}`, `${clean} original video song`, `${clean} new song ${CURRENT_YEAR}`].map((q) => fetchYtSingleQuery(q, false).catch(() => [])));
+                const rec = await Promise.all([`${clean} hits ${CURRENT_YEAR}`, `new ${clean} songs ${CURRENT_YEAR}`, `${clean} best songs`].map((q) => fetchYtSingleQuery(q, true).catch(() => [])));
+                const combined = [...primary.flat(), ...rec.flat()].sort((a, b) => (b._score || 0) - (a._score || 0));
+                const seenIds = new Set();
+                const seenTitles = new Set();
+                const finalList = [];
+                for (const item of combined) {
+                  if (finalList.length >= MAX_ONLINE_SONGS) break;
+                  if (!item.videoId || seenIds.has(item.videoId)) continue;
+                  const normT = normalizeYtTitleForDedupe(item.title);
+                  if (normT && seenTitles.has(normT)) continue;
+                  seenIds.add(item.videoId);
+                  if (normT) seenTitles.add(normT);
+                  finalList.push(item);
+                }
+                return finalList;
+              }
+
+              async function runSearchNow() {
+                const q = (songSearchInput?.value || "").trim();
+                if (searchMode === "yt") {
+                  if (!q) { ytTracksMeta = []; tracksMeta = []; listItemsWrap.innerHTML = `<div class="empty-msg">YouTube smart search ke liye song/artist naam likh kar Search dabayein.</div>`; return; }
+                  listItemsWrap.innerHTML = `<div class="empty-msg">Smart searching for "${escapeHtml(q)}"...</div>`;
+                  try {
+                    ytTracksMeta = (await fetchSmartYtResults(q)).slice(0, MAX_ONLINE_SONGS);
+                    tracksMeta = ytTracksMeta;
+                    if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">Koi clean original YouTube song nahi mila.</div>`; return; }
+                    renderPlaylist();
+                  } catch (e) { listItemsWrap.innerHTML = `<div class="empty-msg">YouTube search error.</div>`; }
+                  return;
+                }
+                if (!q) { onlineTracksMeta = []; tracksMeta = []; listItemsWrap.innerHTML = `<div class="empty-msg">Full song/artist name likh kar search button dabayein.</div>`; return; }
+                listItemsWrap.innerHTML = `<div class="empty-msg">Searching "${escapeHtml(q)}"...</div>`;
+                try {
+                  onlineTracksMeta = (await fetchOnlineQueryOnce(q)).slice(0, MAX_ONLINE_SONGS);
+                  tracksMeta = onlineTracksMeta;
+                  if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">Koi online song nahi mila.</div>`; return; }
+                  renderPlaylist();
+                } catch (e) { listItemsWrap.innerHTML = `<div class="empty-msg">Online search error.</div>`; }
+              }
+
+              function applySearchMode(nextMode) {
+                searchMode = nextMode;
+                const isOnline = searchMode === "online";
+                const isYt = searchMode === "yt";
+                onlineRadioBtn.checked = isOnline;
+                ytRadioBtn.checked = isYt;
+                onlineRadioWrap.classList.toggle("active", isOnline);
+                ytRadioWrap.classList.toggle("active", isYt);
+                searchSubmitBtn.classList.toggle("online-ready", isOnline || isYt);
+                updateUmpSummary();
+                if (isYt) {
+                  songSearchInput.placeholder = "Original/New/Rec YT song likh kar Search dabayein...";
+                  tracksMeta = ytTracksMeta.slice(0, MAX_ONLINE_SONGS);
+                  notifyNativePipAvailability();
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">Host YT Smart Mode ON.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
+                } else if (isOnline) {
+                  clearYouTubePlayer();
+                  songSearchInput.placeholder = "Full name likh kar Search dabayein...";
+                  tracksMeta = onlineTracksMeta.slice(0, MAX_ONLINE_SONGS);
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">Online mode ON.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
+                } else {
+                  clearYouTubePlayer();
+                  songSearchInput.placeholder = "Offline song, artist, album...";
+                  tracksMeta = dedupeTracks(localTracksMeta);
+                  listItemsWrap.innerHTML = tracksMeta.length ? "" : `<div class="empty-msg">No local songs found. Tap rescan.</div>`;
+                  if (tracksMeta.length) renderPlaylist();
+                }
+              }
+
+              onlineRadioWrap?.addEventListener("click", (e) => { e.preventDefault(); applySearchMode(searchMode === "online" ? "offline" : "online"); });
+              ytRadioWrap?.addEventListener("click", (e) => { e.preventDefault(); applySearchMode(searchMode === "yt" ? "offline" : "yt"); });
+              searchSubmitBtn?.addEventListener("click", () => { if (searchMode === "offline") applySearchMode("online"); runSearchNow(); });
+              songSearchInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (searchMode === "offline") applySearchMode("online"); runSearchNow(); } });
+              songSearchInput?.addEventListener("input", () => { clearSearchBtn?.classList.toggle("visible", (songSearchInput.value || "").trim().length > 0); if (searchMode === "offline") renderPlaylist(); });
+              clearSearchBtn?.addEventListener("click", () => { songSearchInput.value = ""; clearSearchBtn.classList.remove("visible"); applySearchMode(searchMode); });
+
+              function startWsHeartbeat() { clearInterval(wsPingTimer); wsPingTimer = setInterval(() => { if (ws?.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) {} } }, 25000); }
+              function stopWsHeartbeat() { clearInterval(wsPingTimer); wsPingTimer = null; }
+
+              function applyStreamVolume(val) {
+                streamVolume = Math.max(0, Math.min(1, Number(val) || 0));
+                volume.value = streamVolume.toFixed(2);
+                if (musicGain) musicGain.gain.value = micEnabled ? streamVolume * 0.12 : streamVolume;
+                if (ytPlayer?.setVolume) { try { ytPlayer.setVolume(Math.round((hostMuted ? 0 : streamVolume) * 100)); } catch (e) {} }
+              }
+
+              window.addEventListener("hwVolumeChange", (e) => { if (typeof e?.detail?.level === "number") { ensureAudioGraph(); applyStreamVolume(e.detail.level); } });
+
+              function ensureAudioGraph() {
+                if (!audioCtx) {
+                  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                  audioCtx = new AudioContextClass({ latencyHint: "interactive", sampleRate: 48000 });
+                  playerNode = audioCtx.createMediaElementSource(player);
+                  musicGain = audioCtx.createGain();
+                  micGain = audioCtx.createGain();
+                  hostMonitorGain = audioCtx.createGain();
+                  streamDest = audioCtx.createMediaStreamDestination();
+                  musicGain.gain.value = micEnabled ? streamVolume * 0.12 : streamVolume;
+                  micGain.gain.value = 0.0;
+                  hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
+                  playerNode.connect(musicGain);
+                  musicGain.connect(hostMonitorGain);
+                  hostMonitorGain.connect(audioCtx.destination);
+                  musicGain.connect(streamDest);
+                  micGain.connect(streamDest);
+                  localStream = streamDest.stream;
+                  currentTrack = localStream.getAudioTracks()[0] || null;
+                }
+                if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+              }
+
+              hostMuteBtn.onclick = () => {
+                hostMuted = !hostMuted;
+                ensureAudioGraph();
+                if (hostMonitorGain) hostMonitorGain.gain.value = hostMuted ? 0.0 : 1.0;
+                player.muted = hostMuted;
+                if (ytPlayer) { try { if (hostMuted) ytPlayer.mute(); else { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(streamVolume * 100)); } } catch (e) {} }
+                hostMuteBtn.classList.toggle("muted", hostMuted);
+                hostMuteBtn.innerHTML = hostMuted ? '<i class="fa-solid fa-volume-xmark"></i><span>Host Muted</span>' : '<i class="fa-solid fa-volume-high"></i><span>Host Mute</span>';
+              };
+
+              async function syncAllListeners(forceReconnect = true) {
+                ensureAudioGraph();
+                syncListenersBtn.classList.add("syncing");
+                setTimeout(() => syncListenersBtn.classList.remove("syncing"), 700);
+                if (!ws || ws.readyState !== WebSocket.OPEN) connectWS();
+                if (ws?.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
+                  ws.send(JSON.stringify({ type: "sync-listeners" }));
+                  ws.send(JSON.stringify({ type: "request-listeners" }));
+                  ws.send(JSON.stringify({ type: "broadcaster-ready" }));
+                }
+                for (const id of new Set([...knownListeners, ...pcs.keys()])) { if (id) await makePeer(id, forceReconnect).catch(() => {}); }
+                updateListenersUI();
+                if (!isHostYtActive()) sendCurrentMetadata();
+              }
+              syncListenersBtn.onclick = () => syncAllListeners(true);
+
+              if (MusicScanner?.addListener) {
+                MusicScanner.addListener("onCoverArtBatch", (data) => {
+                  const batch = Array.isArray(data?.covers) ? data.covers : [];
+                  const mapById = new Map(batch.filter((u) => u?.id && u?.cover).map((u) => [String(u.id), u.cover]));
+                  for (const track of localTracksMeta) {
+                    const art = mapById.get(String(track.id));
+                    if (art) track.cover = art;
+                  }
+                  if (searchMode === "offline") renderPlaylist();
+                });
+              }
+
+              async function autoScanLocalSongs() {
+                if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">Loading all local songs...</div>`;
+                localTracksMeta = [];
+                updateAllSongCountBadge();
+                if (!MusicScanner?.scanAllSongs) {
+                  if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">Native MusicScanner ready on Android APK.</div>`;
                   return;
                 }
                 try {
-                  if (document.pictureInPictureElement) {
-                    await document.exitPictureInPicture();
-                    return;
+                  const res = await MusicScanner.scanAllSongs();
+                  localTracksMeta = dedupeTracks((res?.songs || []).map((s, idx) => ({
+                    id: String(s.id || idx), title: s.title || "Unknown Track", artist: s.artist || "Unknown Artist",
+                    album: s.album || "", url: s.url, cover: s.cover || ""
+                  })));
+                  updateAllSongCountBadge();
+                  if (searchMode === "offline") {
+                    tracksMeta = localTracksMeta;
+                    if (!tracksMeta.length) { listItemsWrap.innerHTML = `<div class="empty-msg">No songs found. Tap rescan.</div>`; return; }
+                    renderPlaylist();
                   }
-                  if (document.pictureInPictureEnabled && fallbackVideo.readyState >= 1) {
-                    wasDockedBeforePip = playerStage.classList.contains("docked");
-                    fallbackVideo.style.display = "block";
-                    await fallbackVideo.requestPictureInPicture();
-                    return;
+                  if (localTracksMeta.length && MusicScanner.loadCoversForSongs) {
+                    MusicScanner.loadCoversForSongs({ ids: localTracksMeta.map((t) => String(t.id)) }).catch(() => {});
                   }
-                } catch (_) {}
-                playerStage.classList.add("open", "docked");
+                } catch (err) {
+                  if (searchMode === "offline") listItemsWrap.innerHTML = `<div class="empty-msg">${escapeHtml(err?.message || "Permission required")}</div>`;
+                }
               }
 
-              window.addEventListener("pipModeChanged", (e) => {
-                const inPip = !!e?.detail?.inPip;
-                if (!inPip && activeVideoId) {
-                  playerStage.classList.add("open");
-                  playerStage.classList.toggle("docked", wasDockedBeforePip);
-                  if (ytReady || window.YT?.Player) mountYtPlayer(activeVideoId);
-                }
-              });
-
-              document.addEventListener("leavepictureinpicture", () => {
-                fallbackVideo.style.display = "none";
-                if (activeVideoId) {
-                  playerStage.classList.add("open");
-                  playerStage.classList.toggle("docked", wasDockedBeforePip);
-                  if (ytReady || window.YT?.Player) mountYtPlayer(activeVideoId);
-                }
-              });
-
-              scrollArea.addEventListener("scroll", () => {
-                if (!playerStage.classList.contains("open")) return;
-                playerStage.classList.toggle("docked", scrollArea.scrollTop > 120);
-              }, { passive: true });
-
-              function runSearch() {
-                const q = searchInput.value.trim();
-                clearBtn.classList.toggle("show", q.length > 0);
-                fetchVideos(q || "trending official music video");
-              }
-
-              searchBtn.addEventListener("click", runSearch);
-              searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
-              searchInput.addEventListener("input", () => clearBtn.classList.toggle("show", searchInput.value.trim().length > 0));
-              clearBtn.addEventListener("click", () => {
-                searchInput.value = "";
-                clearBtn.classList.remove("show");
-                fetchVideos("trending official music video");
-              });
-
-              chipsRow.querySelectorAll(".chip").forEach((chip) => {
-                chip.addEventListener("click", () => {
-                  chipsRow.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
-                  chip.classList.add("active");
-                  fetchVideos(chip.dataset.q);
+              function renderPlaylist() {
+                if (!tracksMeta.length) return;
+                const sourceList = searchMode === "offline" ? dedupeTracks(tracksMeta) : tracksMeta.slice(0, MAX_ONLINE_SONGS);
+                const q = searchMode === "offline" ? (songSearchInput?.value || "").trim().toLowerCase() : "";
+                const words = q ? q.split(/\s+/).filter(Boolean) : [];
+                const frag = document.createDocumentFragment();
+                let visibleCount = 0;
+                sourceList.forEach((track, idx) => {
+                  const hay = `${track.title || ""} ${track.artist || ""} ${track.album || ""}`.toLowerCase();
+                  if (words.length && !words.every((w) => hay.includes(w))) return;
+                  visibleCount++;
+                  const item = document.createElement("div");
+                  item.className = "song" + (idx === currentIndex ? " active" : "");
+                  item.dataset.index = idx;
+                  item.dataset.songId = String(track.id || idx);
+                  const cover = document.createElement("div");
+                  cover.className = "cover";
+                  if (track.cover) {
+                    const img = document.createElement("img");
+                    img.src = track.cover; img.alt = track.title; img.loading = "lazy"; img.decoding = "async";
+                    img.onerror = () => { img.remove(); cover.innerHTML = '<i class="fa-solid fa-music"></i>'; };
+                    cover.appendChild(img);
+                  } else { cover.innerHTML = '<i class="fa-solid fa-music"></i>'; }
+                  const meta = document.createElement("div");
+                  meta.className = "meta";
+                  meta.innerHTML = `<div class="title">${escapeHtml(track.title)}</div><div class="artist">${escapeHtml(track.artist)}</div>`;
+                  item.append(cover, meta);
+                  item.addEventListener("click", () => playSong(idx));
+                  frag.appendChild(item);
                 });
-              });
-
-              dockBtn.addEventListener("click", () => playerStage.classList.toggle("docked"));
-              navDock.addEventListener("click", () => {
-                if (!playerStage.classList.contains("open")) return;
-                playerStage.classList.toggle("docked");
-              });
-              pipBtn.addEventListener("click", triggerPip);
-              stagePipBtn.addEventListener("click", triggerPip);
-
-              closePlayerBtn.addEventListener("click", () => {
-                activeVideoId = "";
-                isPlaying = false;
-                syncNativePipFlag();
-                fabIcon.className = "fa-solid fa-play";
-                playerStage.classList.remove("open", "docked");
-                try { ytPlayer?.stopVideo?.(); } catch (_) {}
-              });
-
-              centerPlayFab.addEventListener("click", () => {
-                if (!activeVideoId && items.length) { openVideo(items[0]); return; }
-                if (!ytPlayer) return;
-                if (isPlaying) { ytPlayer.pauseVideo?.(); isPlaying = false; fabIcon.className = "fa-solid fa-play"; }
-                else { ytPlayer.playVideo?.(); isPlaying = true; fabIcon.className = "fa-solid fa-pause"; }
-              });
-
-              function setNav(activeBtn) {
-                [navHome, navRecommended, navSaved].forEach((b) => b.classList.toggle("active", b === activeBtn));
+                listItemsWrap.innerHTML = visibleCount ? "" : `<div class="empty-msg">No matching song found.</div>`;
+                if (visibleCount) listItemsWrap.appendChild(frag);
+                if (currentIndex >= 0) updateLiveBadge(currentIndex);
               }
-              navHome.addEventListener("click", () => { setNav(navHome); fetchVideos("trending official music video"); });
-              navRecommended.addEventListener("click", () => { setNav(navRecommended); fetchVideos("new official songs india"); });
-              navSaved.addEventListener("click", () => { setNav(navSaved); renderFeed(getHistory(), "History"); });
 
-              loadYouTubeApi();
-              fetchVideos("trending official music video");
+              rescanBtn.onclick = () => { clearYouTubePlayer(); if (searchMode !== "offline") applySearchMode("offline"); autoScanLocalSongs(); };
+              window.addEventListener("DOMContentLoaded", () => { updateUmpSummary(); autoScanLocalSongs(); connectWS(); });
+
+              document.addEventListener("visibilitychange", () => {
+                if (audioCtx?.state === "suspended") audioCtx.resume().catch(() => {});
+                if (document.hidden) {
+                  if (isHostYtActive() && ytIsPlaying) scheduleYtScreenOffResume();
+                } else {
+                  clearYtBackgroundRetries();
+                }
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) connectWS();
+              });
+
+              setInterval(() => {
+                if (audioCtx?.state === "suspended" && !player.paused) audioCtx.resume().catch(() => {});
+                if (isLiveActive && (!ws || ws.readyState === WebSocket.CLOSED)) connectWS();
+              }, 15000);
+
+              function connectWS() {
+                if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+                ws = new WebSocket(WS_URL);
+                setStatusLoading(true);
+                ws.onopen = () => {
+                  setStatusConnected(true); startWsHeartbeat();
+                  ws.send(JSON.stringify({ type: "register", role: "broadcaster" }));
+                  ws.send(JSON.stringify({ type: "sync-listeners" }));
+                  ws.send(JSON.stringify({ type: "request-listeners" }));
+                };
+                ws.onclose = () => { stopWsHeartbeat(); setStatusConnected(false); setTimeout(connectWS, 2000); };
+                ws.onerror = () => setStatusConnected(false);
+                ws.onmessage = async (evt) => { try { await handleWSMessage(JSON.parse(evt.data)); } catch (e) {} };
+              }
+
+              function ingestListenerIds(ids) {
+                if (!Array.isArray(ids)) return;
+                for (const rawId of ids) { const id = typeof rawId === "string" ? rawId : rawId?.id; if (id) knownListeners.add(id); }
+                peerCount = Math.max(peerCount, knownListeners.size);
+                updateListenersUI();
+                if (isLiveActive) for (const id of knownListeners) makePeer(id, false).catch(() => {});
+              }
+
+              async function handleWSMessage(msg) {
+                if (!msg.type || msg.type === "pong") return;
+                if (["listeners-list", "active-listeners", "synced-listeners"].includes(msg.type)) ingestListenerIds(msg.listeners || msg.ids || msg.payload || []);
+                else if (msg.type === "listener-joined") { if (msg.id) knownListeners.add(msg.id); peerCount = Math.max(peerCount + 1, knownListeners.size); updateListenersUI(); if (msg.id && isLiveActive) await makePeer(msg.id, false); }
+                else if (msg.type === "peer-left") { if (msg.id) { knownListeners.delete(msg.id); pcs.get(msg.id)?.close?.(); pcs.delete(msg.id); } peerCount = Math.max(0, knownListeners.size); updateListenersUI(); }
+                else if (msg.type === "answer") { const pc = pcs.get(msg.from); if (pc && msg.payload) await pc.setRemoteDescription(msg.payload).catch(() => {}); }
+                else if (msg.type === "candidate") { const pc = pcs.get(msg.from); if (pc && msg.payload) try { await pc.addIceCandidate(msg.payload); } catch (e) {} }
+              }
+
+              function updateListenersUI() { if (listenersCountEl) listenersCountEl.textContent = String(Math.max(0, peerCount)); }
+              function setStatusLoading(flag) { statusDot.classList.toggle("loading", !!flag); }
+              function setStatusConnected(connected) {
+                setStatusLoading(false);
+                statusDot.style.background = connected ? "var(--green)" : "var(--red)";
+                statusDot.style.boxShadow = connected ? "0 0 8px rgba(0, 230, 118, 0.7)" : "0 0 8px rgba(255, 59, 59, 0.7)";
+              }
+
+              reconnectBtn.onclick = () => { setStatusLoading(true); setStatusConnected(false); stopWsHeartbeat(); try { ws?.close(); } catch (e) {} setTimeout(connectWS, 900); };
+
+              playPauseBtn.addEventListener("click", async () => {
+                if (isHostYtActive()) {
+                  const vid = tracksMeta[currentIndex]?.videoId || ytCurrentVideoId;
+                  if (!vid) return;
+                  const p = ensureYtPlayer(vid);
+                  if (ytIsPlaying) { try { p?.pauseVideo?.(); } catch (e) {} ytIsPlaying = false; playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+                  else { try { p?.playVideo?.(); } catch (e) {} ytIsPlaying = true; playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; }
+                  notifyNativePipAvailability(); updateUmpSummary(); return;
+                }
+                if (!tracksMeta.length) return;
+                if (!player.src) { await playSong(currentIndex >= 0 ? currentIndex : 0); return; }
+                ensureAudioGraph();
+                if (player.paused) { await player.play(); playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; }
+                else { player.pause(); playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+              });
+
+              prevBtn.onclick = () => { if (tracksMeta.length) playSong(currentIndex > 0 ? currentIndex - 1 : tracksMeta.length - 1); };
+              nextBtn.onclick = () => { if (tracksMeta.length) playSong((currentIndex + 1) % tracksMeta.length); };
+
+              seek.oninput = () => {
+                if (isHostYtActive()) {
+                  const dur = Number(ytPlayer?.getDuration?.()) || 0;
+                  if (dur > 0) ytPlayer?.seekTo?.((Number(seek.value) / 100) * dur, true);
+                  return;
+                }
+                if (player.duration) player.currentTime = (seek.value / 100) * player.duration;
+              };
+
+              player.ontimeupdate = () => { if (!isHostYtActive() && player.duration) seek.value = (player.currentTime / player.duration) * 100; };
+              player.onended = () => { if (tracksMeta.length) playSong((currentIndex + 1) % tracksMeta.length); };
+              player.onerror = () => { if (tracksMeta.length > 1) setTimeout(() => playSong((currentIndex + 1) % tracksMeta.length), 600); };
+              volume.oninput = () => { ensureAudioGraph(); applyStreamVolume(volume.value); };
+              speed.oninput = () => { const rate = Number(speed.value) || 1; player.playbackRate = rate; try { ytPlayer?.setPlaybackRate?.(rate); } catch (e) {} };
+              qualitySel.onchange = (e) => { currentBitrate = parseInt(e.target.value, 10) || 128000; qualityText.textContent = `${Math.round(currentBitrate / 1000)}k`; setAllSendersBitrate(currentBitrate); };
+
+              async function playSong(i) {
+                const meta = tracksMeta[i];
+                if (!meta) return;
+                currentIndex = i;
+                document.querySelectorAll("#listItemsWrap .song").forEach((el) => el.classList.remove("active"));
+                const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
+                if (el) { el.classList.add("active"); el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+                updateLiveBadge(i);
+
+                if (meta.isYouTube && meta.videoId) {
+                  ytCurrentVideoId = meta.videoId;
+                  ytIsPlaying = true;
+                  seek.value = 0;
+                  playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                  syncMediaSessionForYt(meta.title, meta.artist, meta.cover);
+                  mountHostYtVideo(meta.videoId, true, 0);
+                  updateUmpSummary();
+                  return;
+                }
+
+                ensureAudioGraph();
+                const isHttpUrl = /^https?:\/\//i.test(meta.url);
+                player.src = (!isHttpUrl && window.Capacitor?.convertFileSrc) ? window.Capacitor.convertFileSrc(meta.url) : meta.url;
+                try { await player.play(); playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>'; } catch (err) {}
+                await updateAllPeersTrack();
+                sendCurrentMetadata();
+                if (isLiveActive && LiveServiceControl?.startLiveService) LiveServiceControl.startLiveService({ title: meta.title, artist: meta.artist }).catch(() => {});
+              }
+
+              function sendCurrentMetadata() {
+                if (isHostYtActive()) return;
+                const meta = tracksMeta[currentIndex];
+                if (!meta || ws?.readyState !== WebSocket.OPEN) return;
+                ws.send(JSON.stringify({ type: "metadata", payload: { title: meta.title || "Unknown", artist: meta.artist || "Unknown Artist", cover: meta.cover || "" } }));
+              }
+
+              function updateLiveBadge(i) {
+                document.querySelectorAll("#listItemsWrap .song .live-badge").forEach((n) => n.remove());
+                if (isHostYtActive() || tracksMeta[i]?.isYouTube) return;
+                const el = listItemsWrap.querySelector(`.song[data-index="${i}"]`);
+                if (!el) return;
+                const badge = document.createElement("div");
+                badge.className = "live-badge"; badge.textContent = "LIVE";
+                el.appendChild(badge);
+              }
+
+              micBtn.onclick = async () => {
+                ensureAudioGraph();
+                if (!micEnabled) {
+                  try {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    audioCtx.createMediaStreamSource(micStream).connect(micGain);
+                    musicGain.gain.value = streamVolume * 0.12; micGain.gain.value = 1.0; micEnabled = true;
+                    micBtn.style.background = "var(--green)"; micBtn.style.color = "#000";
+                  } catch (e) { alert("Mic access denied"); }
+                } else {
+                  micStream?.getTracks().forEach((t) => t.stop()); micStream = null; micEnabled = false;
+                  musicGain.gain.value = streamVolume; micGain.gain.value = 0.0;
+                  micBtn.style.background = ""; micBtn.style.color = "";
+                }
+              };
+
+              async function makePeer(id, forceRecreate = false) {
+                if (!id) return;
+                knownListeners.add(id);
+                if (pcs.has(id)) {
+                  const existing = pcs.get(id);
+                  if (forceRecreate) { try { existing.close(); } catch (e) {} pcs.delete(id); }
+                  else if (existing.connectionState !== "closed") return;
+                }
+                const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+                pcs.set(id, pc);
+                try { if (currentTrack && localStream) pc.addTrack(currentTrack, localStream); } catch (e) {}
+                pc.onicecandidate = (e) => { if (e.candidate && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "candidate", target: id, payload: e.candidate })); };
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "offer", target: id, payload: pc.localDescription }));
+                setAllSendersBitrate(currentBitrate);
+              }
+
+              async function updateAllPeersTrack() {
+                if (!currentTrack || isHostYtActive()) return;
+                for (const [id, pc] of pcs.entries()) {
+                  const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+                  if (sender) { try { await sender.replaceTrack(currentTrack); await setSenderBitrate(sender, currentBitrate); } catch (e) { await makePeer(id, true).catch(() => {}); } }
+                  else { try { pc.addTrack(currentTrack, localStream); } catch (e) {} }
+                }
+              }
+
+              async function setAllSendersBitrate(bitrate) { for (const pc of pcs.values()) { const s = pc.getSenders().find((x) => x.track?.kind === "audio"); if (s) await setSenderBitrate(s, bitrate); } }
+              async function setSenderBitrate(sender, bitrate) { try { const p = sender.getParameters(); p.encodings = p.encodings || [{}]; p.encodings[0].maxBitrate = parseInt(bitrate, 10); await sender.setParameters(p); } catch (e) {} }
+
+              goLiveBtn.onclick = async () => {
+                if (!isLiveActive) {
+                  if (!tracksMeta.length) { alert("No local songs scanned yet"); return; }
+                  isLiveActive = true; goLiveBtn.classList.add("active"); await startBroadcast();
+                } else { isLiveActive = false; goLiveBtn.classList.remove("active"); stopBroadcast(); }
+              };
+
+              async function startBroadcast() {
+                if (isHostYtActive()) return;
+                const meta = tracksMeta[currentIndex >= 0 ? currentIndex : 0];
+                LiveServiceControl?.startLiveService?.({ title: meta?.title || "Bihar FM Live", artist: meta?.artist || "Live Studio" }).catch(() => {});
+                await playSong(currentIndex === -1 ? 0 : currentIndex);
+                for (const id of new Set([...knownListeners, ...pcs.keys()])) await makePeer(id, false).catch(() => {});
+              }
+
+              function stopBroadcast() {
+                LiveServiceControl?.stopLiveService?.().catch(() => {});
+                for (const [, pc] of pcs.entries()) { try { pc.close(); } catch (e) {} }
+                updateListenersUI();
+              }
+
+              function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+              window.addEventListener("beforeunload", () => { stopWsHeartbeat(); clearYtBackgroundRetries(); try { ws?.close(); } catch (e) {} pcs.forEach((pc) => { try { pc.close(); } catch (e) {} }); });
             </script>
           </body>
           </html>
           EOF
 
-      - name: Write Native PiP Plugin & Patch MainActivity + Manifest
+      - name: Apply Host App Icon from GitHub (img/host.png)
+        run: |
+          mkdir -p /tmp/icon_src dist
+          if [ -f "img/host.png" ]; then cp "img/host.png" /tmp/icon_src/host.png; else curl -fsSL "https://raw.githubusercontent.com/Vivekmasona/wb/main/img/host.png" -o /tmp/icon_src/host.png; fi
+          cp /tmp/icon_src/host.png dist/host.png
+          python3 - << 'PY'
+          from pathlib import Path
+          import shutil
+          src = Path("/tmp/icon_src/host.png")
+          res_dir = Path("android/app/src/main/res")
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          try:
+              from PIL import Image
+              img = Image.open(src).convert("RGBA")
+              side = max(img.size)
+              square = Image.new("RGBA", (side, side), (9, 9, 11, 255))
+              square.paste(img, ((side - img.width) // 2, (side - img.height) // 2), img if img.mode == "RGBA" else None)
+              for folder, px in sizes.items():
+                  out_dir = res_dir / folder
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      square.resize((px, px), Image.Resampling.LANCZOS).save(out_dir / name, format="PNG")
+          except Exception:
+              for folder in sizes:
+                  out_dir = res_dir / folder
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      shutil.copyfile(src, out_dir / name)
+          for v26 in res_dir.glob("mipmap-anydpi-v26"):
+              shutil.rmtree(v26, ignore_errors=True)
+          PY
+
+      - name: Write Capacitor Native Plugins & Background Broadcast Service
         run: |
           MAIN_ACTIVITY_JAVA=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
           PKG_DIR=$(dirname "$MAIN_ACTIVITY_JAVA")
           PKG_NAME=$(grep -oE '^package [a-zA-Z0-9_.]+' "$MAIN_ACTIVITY_JAVA" | awk '{print $2}')
 
-          cat << EOF > "$PKG_DIR/PipControlPlugin.java"
+          cat << EOF > "$PKG_DIR/MusicScannerPlugin.java"
           package $PKG_NAME;
-
+          import android.Manifest;
           import android.app.Activity;
-          import android.app.PictureInPictureParams;
+          import android.content.ContentResolver;
+          import android.content.ContentUris;
+          import android.content.pm.PackageManager;
+          import android.database.Cursor;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.media.MediaMetadataRetriever;
+          import android.net.Uri;
           import android.os.Build;
-          import android.util.Rational;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.JSArray;
+          import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.ByteArrayOutputStream;
+          import java.util.*;
+
+          @CapacitorPlugin(name = "MusicScanner")
+          public class MusicScannerPlugin extends Plugin {
+              public static final int AUDIO_REQ_CODE = 7701;
+              private static PluginCall pendingScanCall = null;
+              private static MusicScannerPlugin activeInstance = null;
+
+              @Override public void load() { activeInstance = this; }
+
+              private String[] requiredAudioPermissions() {
+                  return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                      ? new String[]{Manifest.permission.READ_MEDIA_AUDIO}
+                      : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+              }
+
+              private boolean hasAudioPermission() {
+                  for (String p : requiredAudioPermissions()) {
+                      if (ContextCompat.checkSelfPermission(getContext(), p) == PackageManager.PERMISSION_GRANTED) return true;
+                  }
+                  return false;
+              }
+
+              @PluginMethod public void scanAllSongs(PluginCall call) {
+                  if (hasAudioPermission()) { fetchSongs(call); return; }
+                  Activity act = getActivity();
+                  if (act != null) { pendingScanCall = call; ActivityCompat.requestPermissions(act, requiredAudioPermissions(), AUDIO_REQ_CODE); }
+                  else fetchSongs(call);
+              }
+
+              @PluginMethod public void loadCoversForSongs(PluginCall call) {
+                  JSArray idsArr = call.getArray("ids");
+                  final List<Long> targetIds = new ArrayList<>();
+                  if (idsArr != null) {
+                      for (int i = 0; i < idsArr.length(); i++) {
+                          try { long p = Long.parseLong(String.valueOf(idsArr.get(i))); if (p > 0) targetIds.add(p); } catch (Exception ignored) {}
+                      }
+                  }
+                  call.resolve();
+                  if (targetIds.isEmpty()) return;
+                  new Thread(() -> {
+                      try {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          Map<Long, String> albumArtMap = loadAlbumArtOnly(resolver);
+                          Map<Long, Long> idToAlbumId = new HashMap<>();
+                          Cursor c = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ALBUM_ID}, null, null, null);
+                          if (c != null) {
+                              int idCol = c.getColumnIndex(MediaStore.Audio.Media._ID), albCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
+                              while (c.moveToNext()) { long mid = idCol >= 0 ? c.getLong(idCol) : 0; long aid = albCol >= 0 ? c.getLong(albCol) : 0; if (mid > 0) idToAlbumId.put(mid, aid); }
+                              c.close();
+                          }
+                          JSArray batch = new JSArray();
+                          for (Long songId : targetIds) {
+                              String cover = "";
+                              Long aid = idToAlbumId.get(songId);
+                              if (aid != null && aid > 0) {
+                                  String aPath = albumArtMap.get(aid);
+                                  if (aPath != null && !aPath.trim().isEmpty()) {
+                                      java.io.File f = new java.io.File(aPath.trim());
+                                      if (f.exists() && f.length() > 0) cover = Uri.fromFile(f).toString();
+                                  }
+                              }
+                              if (cover.isEmpty()) cover = extractEmbeddedCover(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId));
+                              if (!cover.isEmpty()) {
+                                  JSObject entry = new JSObject(); entry.put("id", String.valueOf(songId)); entry.put("cover", cover); batch.put(entry);
+                              }
+                              if (batch.length() >= 8) { JSObject payload = new JSObject(); payload.put("covers", batch); notifyListeners("onCoverArtBatch", payload); batch = new JSArray(); }
+                          }
+                          if (batch.length() > 0) { JSObject payload = new JSObject(); payload.put("covers", batch); notifyListeners("onCoverArtBatch", payload); }
+                      } catch (Exception ignored) {}
+                  }).start();
+              }
+
+              public static void onActivityPermissionResult(int requestCode, int[] grantResults) {
+                  if (requestCode != AUDIO_REQ_CODE) return;
+                  PluginCall call = pendingScanCall; pendingScanCall = null;
+                  if (call != null && activeInstance != null) activeInstance.fetchSongs(call);
+              }
+
+              private boolean isCallRecordingPath(String relPath, String filePath, String displayName) {
+                  String p1 = relPath != null ? relPath.toLowerCase().replace("\\\\", "/") : "";
+                  String p2 = filePath != null ? filePath.toLowerCase().replace("\\\\", "/") : "";
+                  String fn = displayName != null ? displayName.toLowerCase() : "";
+                  return p1.contains("recordings/record/") || p2.contains("/recordings/record/") || p1.contains("call_rec") || p2.contains("call_rec") || fn.endsWith(".amr") || fn.endsWith(".3gp");
+              }
+
+              private String normalizeKey(String input) {
+                  return input == null ? "" : input.toLowerCase().replaceAll("\\\\([^)]*\\\\)|\\\\[[^]]*\\\\]", " ").replaceAll("[^a-z0-9\\\\u0900-\\\\u097f]+", " ").trim();
+              }
+
+              private Map<Long, String> loadAlbumArtOnly(ContentResolver resolver) {
+                  Map<Long, String> map = new HashMap<>();
+                  try {
+                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Albums._ID, MediaStore.Audio.Albums.ALBUM_ART}, null, null, null);
+                      if (c != null) {
+                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID), imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                          while (c.moveToNext()) { long aid = idCol >= 0 ? c.getLong(idCol) : 0; String aPath = imgCol >= 0 ? c.getString(imgCol) : ""; if (aid > 0 && aPath != null && !aPath.isEmpty()) map.put(aid, aPath); }
+                          c.close();
+                      }
+                  } catch (Exception ignored) {}
+                  return map;
+              }
+
+              private Map<Long, String[]> loadAlbumLookup(ContentResolver resolver) {
+                  Map<Long, String[]> map = new HashMap<>();
+                  try {
+                      Cursor c = resolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Albums._ID, MediaStore.Audio.Albums.ARTIST, MediaStore.Audio.Albums.ALBUM_ART}, null, null, null);
+                      if (c != null) {
+                          int idCol = c.getColumnIndex(MediaStore.Audio.Albums._ID), artCol = c.getColumnIndex(MediaStore.Audio.Albums.ARTIST), imgCol = c.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ART);
+                          while (c.moveToNext()) { long aid = idCol >= 0 ? c.getLong(idCol) : 0; if (aid > 0) map.put(aid, new String[]{artCol >= 0 && c.getString(artCol) != null ? c.getString(artCol) : "", imgCol >= 0 && c.getString(imgCol) != null ? c.getString(imgCol) : ""}); }
+                          c.close();
+                      }
+                  } catch (Exception ignored) {}
+                  return map;
+              }
+
+              private String extractEmbeddedCover(Uri contentUri) {
+                  MediaMetadataRetriever r = new MediaMetadataRetriever();
+                  try {
+                      r.setDataSource(getContext(), contentUri);
+                      byte[] art = r.getEmbeddedPicture();
+                      if (art != null && art.length > 0) {
+                          Bitmap bmp = BitmapFactory.decodeByteArray(art, 0, art.length);
+                          if (bmp != null) {
+                              Bitmap scaled = Bitmap.createScaledBitmap(bmp, 220, 220, true);
+                              ByteArrayOutputStream out = new ByteArrayOutputStream();
+                              scaled.compress(Bitmap.CompressFormat.JPEG, 82, out);
+                              return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                          }
+                      }
+                  } catch (Exception ignored) {} finally { try { r.release(); } catch (Exception ignored) {} }
+                  return "";
+              }
+
+              private void fetchSongs(PluginCall call) {
+                  new Thread(() -> {
+                      JSArray songList = new JSArray();
+                      Set<String> seen = new HashSet<>();
+                      try {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          Map<Long, String[]> albumLookup = loadAlbumLookup(resolver);
+                          Cursor cursor = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.DATA}, null, null, MediaStore.Audio.Media._ID + " DESC");
+                          if (cursor != null) {
+                              int idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID), titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE), artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST), albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM), albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID), nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME), relPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH), dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
+                              while (cursor.moveToNext()) {
+                                  long id = idCol >= 0 ? cursor.getLong(idCol) : 0;
+                                  String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
+                                  String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
+                                  String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
+                                  long albumId = albumIdCol >= 0 ? cursor.getLong(albumIdCol) : 0;
+                                  String displayName = nameCol >= 0 ? cursor.getString(nameCol) : null;
+                                  if (isCallRecordingPath(relPathCol >= 0 ? cursor.getString(relPathCol) : null, dataCol >= 0 ? cursor.getString(dataCol) : null, displayName)) continue;
+                                  String[] albumInfo = albumLookup.get(albumId);
+                                  String cleanTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : (displayName != null ? displayName.replaceFirst("\\\\.[^.]+$", "") : "Unknown Track");
+                                  String cleanArtist = (artist != null && !artist.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(artist.trim())) ? artist.trim() : (albumInfo != null && !albumInfo[0].isEmpty() ? albumInfo[0] : "Bihar FM Artist");
+                                  String key = normalizeKey(cleanTitle) + "__" + normalizeKey(cleanArtist);
+                                  if (seen.contains(key)) continue;
+                                  seen.add(key);
+                                  String cover = "";
+                                  if (albumInfo != null && !albumInfo[1].trim().isEmpty()) {
+                                      java.io.File f = new java.io.File(albumInfo[1].trim());
+                                      if (f.exists() && f.length() > 0) cover = Uri.fromFile(f).toString();
+                                  }
+                                  JSObject item = new JSObject();
+                                  item.put("id", String.valueOf(id)); item.put("title", cleanTitle); item.put("artist", cleanArtist);
+                                  item.put("album", album != null ? album : ""); item.put("url", ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()); item.put("cover", cover);
+                                  songList.put(item);
+                              }
+                              cursor.close();
+                          }
+                          JSObject ret = new JSObject(); ret.put("songs", songList); call.resolve(ret);
+                      } catch (Exception e) { call.reject("Allow Music & Audio permission in App Settings, then tap rescan."); }
+                  }).start();
+              }
+          }
+          EOF
+
+          cat << EOF > "$PKG_DIR/LiveBroadcastService.java"
+          package $PKG_NAME;
+          import android.app.*;
+          import android.content.*;
+          import android.net.wifi.WifiManager;
+          import android.os.*;
+          import androidx.core.app.NotificationCompat;
+
+          public class LiveBroadcastService extends Service {
+              private static final String CHANNEL_ID = "bihar_fm_live_channel";
+              private PowerManager.WakeLock wakeLock;
+              private WifiManager.WifiLock wifiLock;
+
+              @Override public void onCreate() {
+                  super.onCreate();
+                  createChannel();
+                  PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                  if (pm != null) { wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiharFM::LiveWakeLock"); wakeLock.acquire(); }
+                  WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                  if (wm != null) { wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BiharFM::LiveWifiLock"); wifiLock.acquire(); }
+              }
+
+              @Override public int onStartCommand(Intent intent, int flags, int startId) {
+                  String title = intent != null && intent.hasExtra("title") ? intent.getStringExtra("title") : "Bihar FM Studio";
+                  String artist = intent != null && intent.hasExtra("artist") ? intent.getStringExtra("artist") : "Live Broadcast";
+                  PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE);
+                  Notification n = new NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle("LIVE: " + title).setContentText(artist).setSmallIcon(android.R.drawable.ic_media_play).setContentIntent(pi).setOngoing(true).build();
+                  startForeground(101, n);
+                  return START_STICKY;
+              }
+
+              @Override public void onTaskRemoved(Intent rootIntent) {
+                  super.onTaskRemoved(rootIntent);
+                  Intent restart = new Intent(getApplicationContext(), LiveBroadcastService.class);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getApplicationContext().startForegroundService(restart);
+                  else getApplicationContext().startService(restart);
+              }
+
+              @Override public void onDestroy() {
+                  if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                  if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+                  super.onDestroy();
+              }
+
+              @Override public IBinder onBind(Intent intent) { return null; }
+
+              private void createChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Bihar FM Live Stream", NotificationManager.IMPORTANCE_LOW);
+                      NotificationManager nm = getSystemService(NotificationManager.class);
+                      if (nm != null) nm.createNotificationChannel(ch);
+                  }
+              }
+          }
+          EOF
+
+          cat << EOF > "$PKG_DIR/PipControlPlugin.java"
+          package $PKG_NAME;
+          import android.app.*;
+          import android.os.Build;
+          import android.util.Rational;
+          import com.getcapacitor.*;
+          import com.getcapacitor.annotation.CapacitorPlugin;
 
           @CapacitorPlugin(name = "PipControl")
           public class PipControlPlugin extends Plugin {
-              @PluginMethod
-              public void setPipEligible(PluginCall call) {
-                  boolean eligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
-                  MainActivity.setPipEligibleState(eligible);
-                  Activity act = getActivity();
+              @PluginMethod public void setYtPipEligible(PluginCall call) {
+                  final boolean eligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
+                  MainActivity.setYtPipEligibleState(eligible);
+                  final Activity act = getActivity();
                   if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                       act.runOnUiThread(() -> {
-                          try {
-                              act.setPictureInPictureParams(
-                                  new PictureInPictureParams.Builder()
-                                      .setAspectRatio(new Rational(16, 9))
-                                      .setAutoEnterEnabled(eligible)
-                                      .build()
-                              );
-                          } catch (Exception ignored) {}
-                      });
-                  }
-                  call.resolve();
-              }
-
-              @PluginMethod
-              public void enterPip(PluginCall call) {
-                  Activity act = getActivity();
-                  if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      act.runOnUiThread(() -> {
-                          try {
-                              PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
-                                  .setAspectRatio(new Rational(16, 9));
-                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(true);
-                              act.enterPictureInPictureMode(b.build());
-                          } catch (Exception ignored) {}
+                          try { act.setPictureInPictureParams(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).setAutoEnterEnabled(eligible).build()); } catch (Exception ignored) {}
                       });
                   }
                   call.resolve();
@@ -778,59 +2412,118 @@ jobs:
 
           cat << EOF > "$MAIN_ACTIVITY_JAVA"
           package $PKG_NAME;
-
           import android.app.PictureInPictureParams;
+          import android.content.*;
           import android.content.res.Configuration;
-          import android.os.Build;
-          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.media.AudioManager;
+          import android.os.*;
           import android.util.Rational;
-          import com.getcapacitor.BridgeActivity;
+          import android.view.*;
+          import androidx.annotation.NonNull;
+          import androidx.core.view.*;
+          import com.getcapacitor.*;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.util.Locale;
 
           public class MainActivity extends BridgeActivity {
-              private static volatile boolean pipEligible = false;
+              private static volatile boolean ytPipEligible = false;
+              private AudioManager.OnAudioFocusChangeListener audioFocusListener;
 
-              public static void setPipEligibleState(boolean eligible) {
-                  pipEligible = eligible;
-              }
+              public static void setYtPipEligibleState(boolean eligible) { ytPipEligible = eligible; }
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
+              @Override public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(MusicScannerPlugin.class);
+                  registerPlugin(LiveServiceControlPlugin.class);
                   registerPlugin(PipControlPlugin.class);
                   super.onCreate(savedInstanceState);
+                  setVolumeControlStream(AudioManager.STREAM_MUSIC);
+                  requestAudioFocus();
+                  applyImmersiveFullScreen();
               }
 
-              private boolean enterPipNow() {
-                  if (!pipEligible || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+              private void requestAudioFocus() {
+                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                  if (am == null) return;
+                  audioFocusListener = focusChange -> {
+                      if (focusChange == AudioManager.AUDIOFOCUS_GAIN) dispatchMediaAction("play");
+                  };
+                  am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+              }
+
+              private void dispatchMediaAction(String action) {
+                  if (getBridge() == null || getBridge().getWebView() == null) return;
+                  final String js = "window.dispatchEvent(new CustomEvent('nativeMediaAction',{detail:{action:'" + action + "'}}));";
+                  getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+              }
+
+              @Override public void onResume() { super.onResume(); applyImmersiveFullScreen(); dispatchPipStateToWeb(isInPictureInPictureModeCompat()); }
+              @Override public void onWindowFocusChanged(boolean hasFocus) { super.onWindowFocusChanged(hasFocus); if (hasFocus) applyImmersiveFullScreen(); }
+
+              private void applyImmersiveFullScreen() {
+                  Window window = getWindow();
+                  if (window == null) return;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                  window.setStatusBarColor(Color.TRANSPARENT);
+                  window.setNavigationBarColor(Color.TRANSPARENT);
+                  WindowCompat.setDecorFitsSystemWindows(window, false);
+                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                  if (controller != null) { controller.hide(WindowInsetsCompat.Type.systemBars()); controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+              }
+
+              private boolean isInPictureInPictureModeCompat() { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode(); }
+
+              private boolean enterYtPipIfEligible() {
+                  if (!ytPipEligible || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
                   if (isInPictureInPictureMode()) return true;
                   try {
-                      PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
-                          .setAspectRatio(new Rational(16, 9));
+                      PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9));
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(true);
                       return enterPictureInPictureMode(b.build());
-                  } catch (Exception e) {
-                      return false;
+                  } catch (Exception e) { return false; }
+              }
+
+              @Override public void onUserLeaveHint() { super.onUserLeaveHint(); enterYtPipIfEligible(); }
+              @Override public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) { super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig); dispatchPipStateToWeb(isInPictureInPictureMode); }
+
+              private void dispatchPipStateToWeb(boolean inPip) {
+                  if (getBridge() == null || getBridge().getWebView() == null) return;
+                  final String js = "window.dispatchEvent(new CustomEvent('pipModeChanged',{detail:{inPip:" + (inPip ? "true" : "false") + "}}));";
+                  getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+              }
+
+              @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                  int keyCode = event.getKeyCode();
+                  if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                      boolean handled = super.dispatchKeyEvent(event);
+                      if (event.getAction() == KeyEvent.ACTION_UP) syncHardwareVolumeToWeb();
+                      return handled;
                   }
+                  return super.dispatchKeyEvent(event);
               }
 
-              @Override
-              public void onUserLeaveHint() {
-                  super.onUserLeaveHint();
-                  enterPipNow();
+              private void syncHardwareVolumeToWeb() {
+                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                  if (am == null || getBridge() == null || getBridge().getWebView() == null) return;
+                  int current = am.getStreamVolume(AudioManager.STREAM_MUSIC), max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                  float level = max > 0 ? ((float) current / (float) max) : 0.8f;
+                  final String js = String.format(Locale.US, "window.dispatchEvent(new CustomEvent('hwVolumeChange',{detail:{level:%.3f}}));", level);
+                  getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
               }
 
-              @Override
-              public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
-                  super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      final String js = "window.dispatchEvent(new CustomEvent('pipModeChanged',{detail:{inPip:" + (isInPictureInPictureMode ? "true" : "false") + "}}));";
-                      getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+              @Override public void onBackPressed() { if (enterYtPipIfEligible()) return; moveTaskToBack(true); }
+              @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); MusicScannerPlugin.onActivityPermissionResult(requestCode, grantResults); }
+
+              @CapacitorPlugin(name = "LiveServiceControl")
+              public static class LiveServiceControlPlugin extends Plugin {
+                  @PluginMethod public void startLiveService(PluginCall call) {
+                      Intent intent = new Intent(getContext(), LiveBroadcastService.class);
+                      intent.putExtra("title", call.getString("title", "Bihar FM Live")); intent.putExtra("artist", call.getString("artist", "Live Studio"));
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent); else getContext().startService(intent);
+                      call.resolve();
                   }
-              }
-
-              @Override
-              public void onBackPressed() {
-                  if (enterPipNow()) return;
-                  super.onBackPressed();
+                  @PluginMethod public void stopLiveService(PluginCall call) { getContext().stopService(new Intent(getContext(), LiveBroadcastService.class)); call.resolve(); }
               }
           }
           EOF
@@ -838,20 +2531,30 @@ jobs:
           python3 - << 'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           ANDROID_NS = "http://schemas.android.com/apk/res/android"
           ET.register_namespace("android", ANDROID_NS)
           A = f"{{{ANDROID_NS}}}"
-
           tree = ET.parse(manifest_path)
           root = tree.getroot()
+          desired_perms = ["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WAKE_LOCK", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"]
+          existing_perms = {el.attrib.get(f"{A}name") for el in root.findall("uses-permission")}
+          insert_idx = 0
+          for idx, child in enumerate(list(root)):
+              if child.tag == "uses-permission": insert_idx = idx + 1
+          for perm in desired_perms:
+              if perm not in existing_perms:
+                  elem = ET.Element("uses-permission", {f"{A}name": perm})
+                  if perm == "android.permission.READ_EXTERNAL_STORAGE": elem.attrib[f"{A}maxSdkVersion"] = "32"
+                  root.insert(insert_idx, elem); insert_idx += 1
           app = root.find("application")
           if app is not None:
               for act in app.findall("activity"):
                   if "MainActivity" in act.attrib.get(f"{A}name", ""):
                       act.attrib[f"{A}supportsPictureInPicture"] = "true"
                       act.attrib[f"{A}configChanges"] = "screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+              if not any(svc.attrib.get(f"{A}name") == ".LiveBroadcastService" for svc in app.findall("service")):
+                  ET.SubElement(app, "service", {f"{A}name": ".LiveBroadcastService", f"{A}enabled": "true", f"{A}exported": "false", f"{A}foregroundServiceType": "mediaPlayback"})
           tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
           PY
 
@@ -878,8 +2581,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --init-script /tmp/maven-mirror.gradle --no-daemon
 
-      - name: Upload Vidofy APK Artifact
+      - name: Upload Bihar FM Host APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vidofy-debug-apk
+          name: bihar-fm-studio-host-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
